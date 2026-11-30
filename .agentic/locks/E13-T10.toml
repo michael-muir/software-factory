@@ -1,0 +1,7 @@
+task = "E13-T10"
+locked = 2026-11-28T12:08:47Z
+approved_by = "michael-muir"
+
+[[files]]
+path = "tests/test_pipeline_review_regate.py"
+sha256 = "a67505c1ef3049eea7060ba8d17d4c9b7ef63e5085208594f899f1d9044f3180"
