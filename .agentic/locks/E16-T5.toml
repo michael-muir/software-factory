@@ -1,0 +1,6 @@
+task = "E16-T5"
+locked = 2026-11-30T05:44:12Z
+
+[[files]]
+path = "tests/test_runner_worktree_lock.py"
+sha256 = "df7b32aab6d4cc5df2c1606542e3a9c5dd6ecc2a410d28880c65763f8fbaaf4d"
