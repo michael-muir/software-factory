@@ -93,6 +93,8 @@ Each `tick`:
 
    A claim clash fails the job and names the path. A bad base also fails it; the claim is then released and the partial branch and worktree are removed.
 
+   **Worktree changes, one process at a time (30 Nov 2026, #123).** Git doesn't make concurrent worktree changes safe: one daemon's `git worktree add` can read another's half-made `.git/worktrees/<id>/` entry and fail with `commondir` missing. So every `git worktree add`, `remove` and `prune` the runner runs holds `<git-common-dir>/factory/worktree.lock` (`run.worktree_lock`: `msvcrt.locking` on Windows, `fcntl.flock` elsewhere, released in `finally`, and dropped by the OS if the process dies). A lock not got within `WORKTREE_LOCK_TIMEOUT` (60 s) fails the job with a reason naming the lock file; at a job's end it keeps the worktree with a warning. An add whose error names a missing `commondir` or `gitdir` is cleaned up (partial folder, entry and new branch), paused for `WORKTREE_ADD_RETRY_PAUSE` and tried once more (`run.add_worktree`).
+
 3. **For each running job:**
    - **Cancel:** a `cancel` marker halts it with `cancelled`.
    - **A finished command:** record its exit code and duration. For a one-command job, a non-zero exit ends the job `failed`.

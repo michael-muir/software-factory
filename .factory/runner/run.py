@@ -15,6 +15,7 @@ and each change to it is one atomic file operation (ADR 0030):
     jobs/<id>/cancel             `cancel` asks the job's daemon to halt it
     jobs/<id>/handoff.md         the body of the handoff a halt writes in the worktree
     claims/<sha256 of path>      a worktree claim, holding the job id
+    worktree.lock                held while a runner changes worktrees (git worktree add/remove)
     rejected/<name>              a hand-dropped file whose name isn't a job id, and its record
     stop                         when `stop` was run: daemons started before then stop
 
@@ -52,7 +53,7 @@ import subprocess
 import sys
 import time
 import tomllib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -208,7 +209,15 @@ def load_config(main: Path) -> Config:
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
     except OSError as exc:
         raise BadInput(f"cannot run git: {exc}") from exc
 
@@ -254,6 +263,111 @@ def find_repo(cwd: Path) -> Repo:
         raise BadInput("the git repository has no commit yet")
     common_dir = Path(common.stdout.strip())
     return Repo(main=main_worktree(cwd, common_dir), store=common_dir / "factory")
+
+
+# --- worktree changes, one process at a time (#123) ----------------------------------------------
+
+WORKTREE_LOCK_TIMEOUT = 60.0  # seconds to wait for the worktree lock
+WORKTREE_ADD_RETRY_PAUSE = 0.5  # seconds before an add that met a half-made entry tries again
+LOCK_POLL = 0.05  # seconds between tries of the lock
+HALF_MADE = re.compile(r"\b(commondir|gitdir)\b")  # git read another add's unfinished entry
+
+
+class LockTimeout(Exception):
+    """The worktree lock wasn't got in time."""
+
+
+def _try_lock(fd: int) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # byte 0: the file is never written
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def _unlock(fd: int) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def worktree_lock(store: Path, timeout: float | None = None) -> Iterator[None]:
+    """Hold `<store>/worktree.lock` across processes, so only one runner changes worktrees at a
+    time: git doesn't make concurrent `worktree add`, `remove` or `prune` safe. The lock is the
+    OS's (`msvcrt.locking` on Windows, `fcntl.flock` elsewhere), so a process that dies drops it.
+    Waits `timeout` seconds (None: WORKTREE_LOCK_TIMEOUT), then raises LockTimeout."""
+    wait = WORKTREE_LOCK_TIMEOUT if timeout is None else timeout
+    store.mkdir(parents=True, exist_ok=True)
+    path = store / "worktree.lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        deadline = time.monotonic() + wait
+        while not _try_lock(fd):
+            if time.monotonic() >= deadline:
+                raise LockTimeout(
+                    f"timed out after {wait:g} s waiting for the worktree lock {path}"
+                )
+            time.sleep(LOCK_POLL)
+        try:
+            yield
+        finally:
+            _unlock(fd)
+    finally:
+        os.close(fd)
+
+
+def has_branch(repo: Repo, branch: str) -> bool:
+    found = _git(repo.main, "rev-parse", "--verify", "-q", f"refs/heads/{branch}")
+    return found.returncode == 0
+
+
+def _undo_worktree(repo: Repo, worktree: Path, branch: str, had_branch: bool) -> None:
+    """Remove what a failed add left: the folder, its entry and a branch it made. Hold the lock."""
+    if worktree.exists():
+        _git(repo.main, "worktree", "remove", "--force", str(worktree))
+        shutil.rmtree(worktree, ignore_errors=True)
+    _git(repo.main, "worktree", "prune")
+    if not had_branch and has_branch(repo, branch):
+        _git(repo.main, "branch", "-D", branch)
+
+
+def add_worktree(
+    repo: Repo, worktree: Path, branch: str, base: str
+) -> subprocess.CompletedProcess[str]:
+    """`git worktree add -b <branch> <worktree> <base>` under the worktree lock. When git met a
+    half-made worktree entry (its `commondir` or `gitdir` missing), clean up, pause and try once
+    more. A failed add leaves no folder, entry or new branch behind. Raises LockTimeout."""
+    with worktree_lock(repo.store):
+        had_branch = has_branch(repo, branch)
+        argv = ("worktree", "add", "-q", "-b", branch, str(worktree), base)
+        added = _git(repo.main, *argv)
+        if added.returncode != 0 and HALF_MADE.search(added.stderr):
+            _undo_worktree(repo, worktree, branch, had_branch)
+            time.sleep(WORKTREE_ADD_RETRY_PAUSE)
+            added = _git(repo.main, *argv)
+        if added.returncode != 0:
+            _undo_worktree(repo, worktree, branch, had_branch)
+        return added
+
+
+def remove_worktree(repo: Repo, worktree: Path) -> subprocess.CompletedProcess[str]:
+    """`git worktree remove <worktree>` (never forced) under the worktree lock."""
+    with worktree_lock(repo.store):
+        return _git(repo.main, "worktree", "remove", str(worktree))
 
 
 def worktree_path(repo: Repo, config: Config, job_id: str) -> Path:
@@ -999,12 +1113,13 @@ class Daemon:
             claim.unlink(missing_ok=True)
             fail(f"worktree path {worktree} already exists")
             return
-        had_branch = self._has_branch(branch)
-        added = _git(
-            self.repo.main, "worktree", "add", "-q", "-b", branch, str(worktree), request["base"]
-        )
+        try:
+            added = add_worktree(self.repo, worktree, branch, request["base"])
+        except LockTimeout as exc:
+            claim.unlink(missing_ok=True)
+            fail(f"git worktree add from base {request['base']!r} failed: {exc}")
+            return
         if added.returncode != 0:
-            self._undo_worktree(worktree, branch, had_branch)
             claim.unlink(missing_ok=True)
             fail(
                 f"git worktree add from base {request['base']!r} failed: {_last_line(added.stderr)}"
@@ -1013,18 +1128,6 @@ class Daemon:
         job = _Job(job_id, request, record, worktree, claim)
         self.running[job_id] = job
         self._save(job_id, record)
-
-    def _has_branch(self, branch: str) -> bool:
-        found = _git(self.repo.main, "rev-parse", "--verify", "-q", f"refs/heads/{branch}")
-        return found.returncode == 0
-
-    def _undo_worktree(self, worktree: Path, branch: str, had_branch: bool) -> None:
-        if worktree.exists():
-            _git(self.repo.main, "worktree", "remove", "--force", str(worktree))
-            shutil.rmtree(worktree, ignore_errors=True)
-        _git(self.repo.main, "worktree", "prune")
-        if not had_branch and self._has_branch(branch):
-            _git(self.repo.main, "branch", "-D", branch)
 
     # -- running a job's commands
 
@@ -1180,13 +1283,17 @@ class Daemon:
         self.running.pop(job.id, None)
         job.record.update(status=status, reason=reason, finished=now)
         if status == "succeeded":
-            removed = _git(self.repo.main, "worktree", "remove", str(job.worktree))
-            if removed.returncode == 0:
-                job.claim.unlink(missing_ok=True)
+            try:
+                removed = remove_worktree(self.repo, job.worktree)
+            except LockTimeout as exc:
+                job.record["warnings"].append(f"worktree kept: {exc}")
             else:
-                job.record["warnings"].append(
-                    f"worktree kept: git refused to remove it: {_last_line(removed.stderr)}"
-                )
+                if removed.returncode == 0:
+                    job.claim.unlink(missing_ok=True)
+                else:
+                    job.record["warnings"].append(
+                        f"worktree kept: git refused to remove it: {_last_line(removed.stderr)}"
+                    )
         self._save(job.id, job.record)
 
     def _save(self, job_id: str, record: dict[str, Any]) -> None:
