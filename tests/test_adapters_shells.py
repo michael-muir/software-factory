@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from factory_installer import cli
+from tests import _git_path
 
 ROLE = (
     "verifier"  # tools: read, search, run; run only the gate, state.py and git diff/log/show/status
@@ -218,15 +219,14 @@ def test_the_cursor_command_answers_through_cursors_powershell_wrapper(
 
 def path_without_sh() -> str | None:
     """PATH with git but without any folder that holds sh or bash, as on many Windows PCs."""
-    git = shutil.which("git")
-    if git is None:
+    git_dir = _git_path.git_dir()  # Git for Windows: cmd/ holds git.exe and no shell
+    if git_dir is None:
         return None
-    git_dir = Path(git).parent
-    if (git_dir / "sh.exe").exists() or (git_dir / "sh").exists():
-        git_dir = git_dir.parent / "cmd"  # Git for Windows: cmd/ holds git.exe and no shell
     kept = [str(git_dir)]
     for entry in os.environ.get("PATH", "").split(os.pathsep):
         folder = Path(entry)
+        if _git_path.inside_git_install(entry):
+            continue  # mingw64/bin and usr/bin: MinGW DLLs and sh, not wanted here
         if not any((folder / name).exists() for name in ("sh", "sh.exe", "bash", "bash.exe")):
             kept.append(entry)
     path = os.pathsep.join(kept)
