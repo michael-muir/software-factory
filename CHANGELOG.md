@@ -4,6 +4,7 @@ All notable changes to Software Factory are recorded here, in the form of [Keep 
 
 ## [Unreleased]
 
+- Fixed: the pre-commit and pre-push hooks run the gate without git's repository-local variables (`GIT_DIR`, `GIT_INDEX_FILE` and the rest). Before, a commit or push from a linked worktree let every `git` call in the gate, test repos included, act on the repo being pushed (E07, #125).
 - `pipeline.py approve <job> relock --task <id> --by <name> [--files f...]`: a relock the product owner approves while a job needs a human. The next `run` relocks every locked file plus the approved ones with `agents.py lock --replace ... --approved-by <name>`, after checking that only the approved files' hashes changed, commits `test(<task>): relock approved by <name>`, and reruns the stopped stage (E13).
 - A Debugger that records an open blocker finding stops the job for a human at once, instead of spending the remaining gate retries (E13).
 - `agents.py lock --approved-by NAME` records who approved a relock as `approved_by` in the lock record, and `agents.py check` accepts it (E03).

@@ -58,8 +58,8 @@ def test_every_e06_ac_has_a_test(request: pytest.FixtureRequest) -> None:
 
 
 @pytest.mark.ac("E07-AC-17")
-def test_e07_spec_defines_ac_01_to_ac_17() -> None:
-    assert spec_ac_ids("E07") == {f"E07-AC-{n:02d}" for n in range(1, 18)}
+def test_e07_spec_defines_ac_01_to_ac_18() -> None:
+    assert spec_ac_ids("E07") == {f"E07-AC-{n:02d}" for n in range(1, 19)}
 
 
 @pytest.mark.ac("E07-AC-17")
