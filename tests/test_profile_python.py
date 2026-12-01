@@ -19,6 +19,7 @@ import pytest
 import gate
 import mutate_python
 from factory_installer import cli
+from tests import _git_path
 from tests._ac import REPO_ROOT
 from tests._profile_fixtures import (
     PYTHON_SEEDS,
@@ -163,7 +164,9 @@ def only_git_on_path(folder: Path) -> str:
     git = shutil.which("git")
     assert git is not None
     if os.name == "nt":  # Git for Windows keeps git.exe in a folder of its own (Git\\cmd)
-        return str(Path(git).parent)
+        folder_of_git = _git_path.git_dir()  # not mingw64/bin, where sh finds it
+        assert folder_of_git is not None
+        return str(folder_of_git)
     folder.mkdir()
     (folder / "git").symlink_to(git)
     return str(folder)
