@@ -69,6 +69,7 @@ The gate gives the same verdict on a developer's machine, in a git hook and in C
   - prints a note that unstaged changes are included
   - blocks the commit when the gate exits non-zero
 - **AC-06** The pre-push hook runs `<python_command> .factory/gates/gate.py` from the repo root, the same gate command a pipeline runs, and blocks the push when the gate exits non-zero.
+- **AC-18** Both hooks run the gate with git's repository-local environment variables removed: those `git rev-parse --local-env-vars` lists (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR` and the rest) and `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>`. Git sets some of them for a hook, `GIT_DIR` among them when the push or commit runs in a linked worktree, and a gate that inherits them sends every `git` call in it, a test's temp repo included, to the repo being pushed. Every other variable is passed on unchanged. *(Added 1 Dec 2026, #125: a push from a runner worktree let the test suite commit to the job's branch, set `core.bare`, and stop the real runner daemon.)*
 - **AC-07** Each hook reads `config.toml` with a standard-library Python 3.11+ found on PATH. If none is found, the hook exits non-zero with a message saying so. If `config.toml` is invalid, it blocks with the gate's config error naming the key. *(Clarified 18 Nov 2026 with the design: `install.py` isn't installed into target repos, so the hook uses the gate's own validation.)*
 - **AC-08** `python install.py hooks [path]`:
   - It sets `core.hooksPath` to `.factory/gates/hooks`.

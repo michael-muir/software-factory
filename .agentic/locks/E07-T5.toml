@@ -1,0 +1,6 @@
+task = "E07-T5"
+locked = 2026-12-01T18:51:02Z
+
+[[files]]
+path = "tests/test_hooks_git_env.py"
+sha256 = "60e1c62c6a3d8c3d4222729f53659720e3cb93ae29611eb7072130ec0c3f1357"
