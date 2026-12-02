@@ -4,6 +4,7 @@ All notable changes to Software Factory are recorded here, in the form of [Keep 
 
 ## [Unreleased]
 
+- Fixed: in a Python test file, `evidence.py` now traces an AC only through a real marker: a tag in a comment (binds to the next test), in `@pytest.mark.ac("E31-AC-01")` (binds to the test it decorates), or in a test's docstring (binds to that test). A tag in any other string, such as a list of ids in a coverage test, or `"# E31-AC-01"`, binds to no test. PR bodies no longer trace E08 AC-17 and AC-19 to `test_evidence_py_is_standard_library_only`. E08-T2's `tests/test_evidence_draft.py` is relocked to the new rule with the product owner's approval (E31, ADR 0054).
 - Fixed: the pre-commit and pre-push hooks run the gate without git's repository-local variables (`GIT_DIR`, `GIT_INDEX_FILE` and the rest). Before, a commit or push from a linked worktree let every `git` call in the gate, test repos included, act on the repo being pushed (E07, #125).
 - `pipeline.py approve <job> relock --task <id> --by <name> [--files f...]`: a relock the product owner approves while a job needs a human. The next `run` relocks every locked file plus the approved ones with `agents.py lock --replace ... --approved-by <name>`, after checking that only the approved files' hashes changed, commits `test(<task>): relock approved by <name>`, and reruns the stopped stage (E13).
 - A Debugger that records an open blocker finding stops the job for a human at once, instead of spending the remaining gate retries (E13).
