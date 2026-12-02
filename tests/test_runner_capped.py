@@ -148,7 +148,7 @@ def test_the_time_cap_halts_a_real_running_command_within_2_seconds(
     daemons: list[Any],
     leftovers: list[int],
 ) -> None:
-    repo = factory_repo(tmp_path, "[runner]\njob_timeout_minutes = 0.2\n")  # 12 seconds, so the tree starts first
+    repo = factory_repo(tmp_path, "[runner]\njob_timeout_minutes = 0.2\n")  # 12 seconds
     pid_dir = tmp_path / "pids"
     job = submit(repo, monkeypatch, capsys, "--", *tree_argv(pid_dir, orphan=True))
     daemons.append(start_daemon(repo, tmp_path / "logs"))
