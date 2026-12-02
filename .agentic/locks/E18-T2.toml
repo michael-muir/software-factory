@@ -1,5 +1,6 @@
 task = "E18-T2"
-locked = 2026-11-21T23:58:18Z
+locked = 2026-12-02T07:49:20Z
+approved_by = "michael-muir"
 
 [[files]]
 path = "tests/_jobs_index.py"
@@ -7,7 +8,7 @@ sha256 = "bde425b0771b9c054e8817e567c34231e53fb730ee8805919e530ac10470bfd4"
 
 [[files]]
 path = "tests/test_jobs_index.py"
-sha256 = "e1655807991204f0905798f073f55471a1f6189d3e180f81483b70c97ddb0329"
+sha256 = "59dc05d3630aacef0d55b0cc4586ffe7cad47def3e0cb7b95abee4621f0c3f19"
 
 [[files]]
 path = "tests/test_jobs_rebuild.py"

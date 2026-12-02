@@ -148,7 +148,7 @@ def test_the_time_cap_halts_a_real_running_command_within_2_seconds(
     daemons: list[Any],
     leftovers: list[int],
 ) -> None:
-    repo = factory_repo(tmp_path, "[runner]\njob_timeout_minutes = 0.05\n")  # 3 seconds
+    repo = factory_repo(tmp_path, "[runner]\njob_timeout_minutes = 0.2\n")  # 12 seconds
     pid_dir = tmp_path / "pids"
     job = submit(repo, monkeypatch, capsys, "--", *tree_argv(pid_dir, orphan=True))
     daemons.append(start_daemon(repo, tmp_path / "logs"))
@@ -157,6 +157,6 @@ def test_the_time_cap_halts_a_real_running_command_within_2_seconds(
 
     assert until(lambda: halted(repo, job), timeout=60)
     assert all_gone(pids.values())
-    data = check_halt(repo, job, "time cap (0.05 min)")
+    data = check_halt(repo, job, "time cap (0.2 min)")
     ran_for = (aware(data["finished"]) - aware(data["started"])).total_seconds()
-    assert 3.0 <= ran_for < 5.0, ran_for
+    assert 12.0 <= ran_for < 14.0, ran_for

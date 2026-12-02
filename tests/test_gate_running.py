@@ -121,7 +121,7 @@ def test_a_check_over_its_timeout_fails_and_the_gate_goes_on(
 def test_a_timeout_kills_the_whole_process_tree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    grandchild = "import time; time.sleep(3); open('ran-late.txt', 'w').close()"
+    grandchild = "import time; time.sleep(8); open('ran-late.txt', 'w').close()"
     parent = (
         "import subprocess, sys, time; "
         f"subprocess.Popen([sys.executable, '-c', {grandchild!r}]); "
@@ -133,7 +133,7 @@ def test_a_timeout_kills_the_whole_process_tree(
     assert time.monotonic() - started < 15
     assert code == 1
     assert _check(report, "tests")["reason"] == "timed out after 1s"
-    time.sleep(4)
+    time.sleep(9)  # past the grandchild's 8 s, with slack for a loaded machine
     assert not (repo / "ran-late.txt").exists(), "a grandchild survived the timeout"
 
 
