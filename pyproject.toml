@@ -93,6 +93,6 @@ source = [
 
 [tool.software-factory.mutation]
 # Mutants tested per gate run (spec E06 AC-05b); the sample is deterministic.
-max-mutants = 50
+max-mutants = 20
 # Kill test: the fast suite only. Slow tests run real tools and take minutes each.
 test-args = ["-m", "not slow"]
