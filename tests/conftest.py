@@ -21,10 +21,31 @@ def pytest_configure(config: pytest.Config) -> None:
             stale.unlink()
 
 
+# Driven-run pipeline tests: each drives a whole job through real git repos and takes 20-100 s.
+# Marked slow here, not in the (locked) files, so mutation's `-m "not slow"` kill test stays fast;
+# the gate's tests check and CI still run them.
+DRIVEN_RUN_MODULES = frozenset(
+    {
+        "test_pipeline_adversary_tests.py",
+        "test_pipeline_checkpoints.py",
+        "test_pipeline_gate_review.py",
+        "test_pipeline_red_verifier.py",
+        "test_pipeline_relock.py",
+        "test_pipeline_review_regate.py",
+        "test_pipeline_review_resume_red.py",
+        "test_pipeline_reviewer_handoffs.py",
+        "test_pipeline_run.py",
+        "test_pipeline_ship.py",
+    }
+)
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     ids: set[str] = set()
     for item in items:
+        if item.path.name in DRIVEN_RUN_MODULES:
+            item.add_marker(pytest.mark.slow)
         for marker in item.iter_markers(name="ac"):
             ids.update(str(arg) for arg in marker.args)
     config.stash[COLLECTED_AC_IDS] = ids

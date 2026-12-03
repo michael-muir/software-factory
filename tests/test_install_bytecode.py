@@ -58,6 +58,7 @@ def test_install_check_writes_no_bytecode_into_the_repo(
     assert _bytecode(repo) == []
 
 
+@pytest.mark.slow
 def test_the_fresh_install_layout_test_passes_on_its_own() -> None:
     """The original failure: that one test, alone, in a fresh interpreter."""
     test = "tests/test_install.py::test_fresh_install_creates_exactly_the_layout"
