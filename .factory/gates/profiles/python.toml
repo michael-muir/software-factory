@@ -27,7 +27,7 @@ command = ["ruff", "check", "--extend-exclude", "./.factory", "."]
 command = ["mypy"]
 
 [checks.tests]
-command = ["coverage", "run", "-m", "pytest"]
+command = ["coverage", "run", ".factory/gates/tools/pytest_ac.py"]
 timeout_s = 2400  # slow CI runners (Windows needed more than 600 s, then 1200 s)
 
 [checks.coverage]

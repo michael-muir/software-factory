@@ -81,6 +81,7 @@ KIT_FILES = frozenset(
         ".factory/gates/tools/mutate_python.py",
         ".factory/gates/profiles/ts-js.toml",
         ".factory/gates/tools/mutate_ts.py",
+        ".factory/gates/tools/pytest_ac.py",
         ".factory/gates/hooks/pre-commit",
         ".factory/gates/hooks/pre-push",
         ".factory/gates/hooks/run_hook.py",
