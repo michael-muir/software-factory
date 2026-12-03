@@ -161,14 +161,38 @@ def _python_markers(text: str) -> tuple[int, list[tuple[str, str | None]]] | Non
 TS_STRING = "string"
 TS_COMMENT = "comment"
 TS_CODE = "code"
-TS_TEST_CALL = re.compile(r"(?<![\w$.])(?:test|it)(?:\.\w+)*\s*\(\s*$")
+# test(, it.only(, and test.each([...])( whose first call holds no nested parentheses
+TS_TEST_CALL = re.compile(r"(?<![\w$.])(?:test|it)(?:\.\w+)*(?:\s*\([^()]*\))?\s*\(\s*$")
+# A / starts a regex literal, not a division, after one of these (or at the start of the file)
+TS_REGEX_AFTER = re.compile(
+    r"(?:^|[(,=:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of|void))\s*$"
+)
+
+
+def _ts_regex_end(text: str, start: int) -> int | None:
+    """The index just past the regex literal opening at `start`, or None if it isn't one."""
+    j, in_class = start + 1, False
+    while j < len(text) and text[j] != "\n":
+        c = text[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == "[":
+            in_class = True
+        elif c == "]":
+            in_class = False
+        elif c == "/" and not in_class:
+            return j + 1
+        j += 1
+    return None
 
 
 def _ts_lex(text: str) -> list[tuple[str, int, int]]:
     """(kind, start, end) spans of TS/JS source: strings, comments and the code between them.
 
-    Knows '...', "...", `...` with ${...} nesting, // and /* */ comments, and escapes. Regex
-    literals and JSX are read as code; a misread only drops or adds a tag, never raises.
+    Knows '...', "...", `...` with ${...} nesting, // and /* */ comments, escapes, and regex
+    literals (read as code, so a quote or /* in one opens nothing). JSX is read as code; a
+    misread only drops or adds a tag, never raises.
     """
     spans: list[tuple[str, int, int]] = []
     braces: list[int] = []  # per open ${: the brace depth inside it
@@ -210,6 +234,9 @@ def _ts_lex(text: str) -> list[tuple[str, int, int]]:
             end = n if end < 0 else end + 2
             spans.append((TS_COMMENT, i, end))
             i = code = end
+        elif c == "/" and TS_REGEX_AFTER.search(text[max(0, i - 80) : i]):
+            end_regex = _ts_regex_end(text, i)
+            i = end_regex if end_regex is not None else i + 1
         elif c in "'\"":
             flush(i)
             j = i + 1
