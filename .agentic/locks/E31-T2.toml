@@ -1,6 +1,7 @@
 task = "E31-T2"
-locked = 2026-12-02T13:15:03Z
+locked = 2026-12-03T23:19:34Z
+approved_by = "michael-muir"
 
 [[files]]
 path = "tests/test_evidence_tags_ts.py"
-sha256 = "ad8dadcc754b9bd827df4d5706f1cf48c0ee39f5896a6f47f09bfb400bf16b65"
+sha256 = "5895d1e639b1bc2181ce2a0204f82704fbbacad9995ce25c1d9ed0da662aaf29"

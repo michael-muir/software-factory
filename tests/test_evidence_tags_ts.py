@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ast
 import importlib.util
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -228,21 +227,40 @@ def test_kit_copy_of_evidence_py_is_identical() -> None:
     assert KIT_COPY.read_bytes() == SOURCE.read_bytes()
 
 
-_AC_MARK = re.compile(
-    r"""(?:["']ac(?:\([^)]*\))?\s*:|addinivalue_line\(\s*["']markers["']\s*,\s*f?["']ac\b)"""
-)
+PLUGIN = ".factory/gates/tools/pytest_ac.py"
+TAGGED_TEST = """\
+import pytest
+
+
+@pytest.mark.ac("E01-AC-01")
+def test_tagged() -> None:
+    pass
+"""
+
+
+def _installed(tmp_path: Path) -> Path:
+    """The kit's files as the installer writes them (load_kit), in a fresh folder."""
+    from factory_installer.kit import load_kit
+
+    target = tmp_path / "target"
+    for rel, data in load_kit().files.items():
+        path = target / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return target
 
 
 @pytest.mark.ac("E31-AC-09")
-def test_the_kit_registers_the_ac_pytest_mark() -> None:
-    registered = [
-        path.relative_to(REPO_ROOT).as_posix()
-        for path in (REPO_ROOT / "kit").rglob("*")
-        if path.is_file()
-        and path.suffix in {".py", ".toml", ".ini", ".cfg"}
-        and _AC_MARK.search(path.read_text(encoding="utf-8", errors="replace"))
-    ]
-    assert registered, "no file in kit/ registers the `ac` pytest mark"
+def test_the_installed_kit_registers_the_ac_mark_for_the_tests_check(tmp_path: Path) -> None:
+    target = _installed(tmp_path)
+    assert (target / PLUGIN).is_file(), "the installer doesn't install the ac plugin"
+    profile = (target / ".factory/gates/profiles/python.toml").read_text(encoding="utf-8")
+    assert f'"{PLUGIN}"' in profile, "the python profile's tests check doesn't load the plugin"
+    (target / "test_tagged.py").write_text(TAGGED_TEST, encoding="utf-8")
+    argv = [sys.executable, str(target / PLUGIN), "-q", "-p", "no:cacheprovider"]
+    argv += ["-p", "no:xdist", "--strict-markers", "-W", "error", "test_tagged.py"]
+    run = subprocess.run(argv, cwd=target, capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stdout + run.stderr
 
 
 def _tool(module: str, *args: str) -> subprocess.CompletedProcess[str]:
