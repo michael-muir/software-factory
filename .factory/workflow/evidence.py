@@ -37,13 +37,8 @@ TASK_ID = re.compile(r"(E\d+)-(T\d+)")
 ISSUE = re.compile(r"^Issue: \[#(\d+)\]", re.MULTILINE)
 SHORT_SHA = 12
 
-# A test definition per stack, and the group holding its name (design note: how tags bind).
-PYTHON_TEST = re.compile(r"^\s*(?:async\s+)?def (test_\w+)", re.MULTILINE)
-TS_TEST = re.compile(r"\b(?:test|it)(?:\.\w+)?\(\s*(['\"`])(.+?)\1")
-STACKS = {
-    ".py": (PYTHON_TEST, 1),
-    **{ext: (TS_TEST, 2) for ext in (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")},
-}
+# Files read by the TS/JS scanner (ADR 0054).
+TS_SUFFIXES = frozenset((".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"))
 
 
 class Refused(Exception):
@@ -163,37 +158,167 @@ def _python_markers(text: str) -> tuple[int, list[tuple[str, str | None]]] | Non
     return len(tests), markers
 
 
+TS_STRING = "string"
+TS_COMMENT = "comment"
+TS_CODE = "code"
+# test(, it.only(, and test.each([...])( whose first call holds no nested parentheses
+TS_TEST_CALL = re.compile(r"(?<![\w$.])(?:test|it)(?:\.\w+)*(?:\s*\([^()]*\))?\s*\(\s*$")
+# A / starts a regex literal, not a division, after one of these (or at the start of the file).
+# Not after ++ or -- (a value ends there) or < (a JSX closing tag such as </p>).
+TS_REGEX_AFTER = re.compile(
+    r"(?:^|(?<!\+)\+|(?<!-)-|[(,=:\[!&|?{};*%>~^]|\b(?:return|typeof|case|in|of|void))\s*$"
+)
+
+
+def _ts_regex_end(text: str, start: int) -> int | None:
+    """The index just past the regex literal opening at `start`, or None if it isn't one."""
+    j, in_class = start + 1, False
+    while j < len(text) and text[j] != "\n":
+        c = text[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == "[":
+            in_class = True
+        elif c == "]":
+            in_class = False
+        elif c == "/" and not in_class:
+            return j + 1
+        j += 1
+    return None
+
+
+def _ts_lex(text: str) -> list[tuple[str, int, int]]:
+    """(kind, start, end) spans of TS/JS source: strings, comments and the code between them.
+
+    Knows '...', "...", `...` with ${...} nesting, // and /* */ comments, escapes, and regex
+    literals (read as code, so a quote or /* in one opens nothing). JSX is read as code; a
+    misread only drops or adds a tag, never raises.
+    """
+    spans: list[tuple[str, int, int]] = []
+    braces: list[int] = []  # per open ${: the brace depth inside it
+    n, i, code = len(text), 0, 0
+
+    def flush(end: int) -> None:
+        if end > code:
+            spans.append((TS_CODE, code, end))
+
+    def template(start: int) -> int:
+        """Scan template text from `start` up to its closing ` or a ${; return the stop index."""
+        j = start + 1  # past the opening ` or the closing }
+        while j < n:
+            if text[j] == "\\":
+                j += 2
+            elif text[j] == "`":
+                spans.append((TS_STRING, start, j + 1))
+                return j + 1
+            elif text.startswith("${", j):
+                spans.append((TS_STRING, start, j + 2))
+                braces.append(0)
+                return j + 2
+            else:
+                j += 1
+        spans.append((TS_STRING, start, n))
+        return n
+
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            flush(i)
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            spans.append((TS_COMMENT, i, end))
+            i = code = end
+        elif text.startswith("/*", i):
+            flush(i)
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            spans.append((TS_COMMENT, i, end))
+            i = code = end
+        elif c == "/" and TS_REGEX_AFTER.search(text[max(0, i - 80) : i]):
+            end_regex = _ts_regex_end(text, i)
+            i = end_regex if end_regex is not None else i + 1
+        elif c in "'\"":
+            flush(i)
+            j = i + 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            end = min(j + 1, n)
+            spans.append((TS_STRING, i, end))
+            i = code = end
+        elif c == "`":
+            flush(i)
+            i = code = template(i)
+        elif braces and c == "{":
+            braces[-1] += 1
+            i += 1
+        elif braces and c == "}":
+            if braces[-1]:
+                braces[-1] -= 1
+                i += 1
+            else:
+                braces.pop()
+                flush(i)
+                i = code = template(i)
+        else:
+            i += 1
+    flush(n)
+    return spans
+
+
+def _ts_markers(text: str) -> tuple[int, list[tuple[str, str | None]]]:
+    """(test count, [(marker text, bound test or None)]) from the TS/JS scanner (ADR 0054).
+
+    Comments bind to the next test; the title string of `test(`/`it(` binds to that test.
+    """
+    spans = _ts_lex(text)
+    tests: list[tuple[int, str]] = []  # (span index of the title, title)
+    for k, (kind, start, end) in enumerate(spans):
+        if kind != TS_STRING or text[start] not in "'\"`":
+            continue
+        before = spans[k - 1] if k else None
+        if (
+            before is None
+            or before[0] != TS_CODE
+            or not TS_TEST_CALL.search(text[before[1] : before[2]])
+        ):
+            continue
+        if text[start] == "`" and not text[start + 1 : end].endswith("`"):
+            continue  # a template with ${...} isn't a plain title
+        tests.append((k, text[start + 1 : end - 1]))
+    markers: list[tuple[str, str | None]] = []
+    for k, (kind, start, end) in enumerate(spans):
+        if kind == TS_COMMENT:
+            markers.append((text[start:end], next((t for at, t in tests if at > k), None)))
+    markers += [(title, title) for _, title in tests]
+    return len(tests), markers
+
+
 def trace_file(path: str, text: str, epic: str) -> Traced:
     """Bind each `<EPIC>-AC-nn` tag found in a marker to its test (ADR 0054).
 
     Python is read with `tokenize`: comments bind to the next test, `@pytest.mark.ac(...)` to the
-    decorated test and a docstring to its test; tags in other strings are ignored. A tag with no
+    decorated test and a docstring to its test. TS/JS is read by a scanner: comments bind to the
+    next test and the title of `test(`/`it(` to that test. Tags in other strings are ignored. A tag
+    with no
     test after it, or in a stack with no known form, is listed under the file alone.
     """
     tag = re.compile(rf"(?<![\w-]){re.escape(epic)}-(AC-\d\d[a-z]?)(?![\w-])")
     suffix = Path(path).suffix.lower()
-    if suffix == ".py":
-        read = _python_markers(text)
-        if read is None:  # doesn't tokenize: tags under the file alone
-            traced = Traced(path)
-            for match in tag.finditer(text):
-                traced.acs.setdefault(match.group(1), [])
-            return traced
-        traced = Traced(path, tests=read[0])
-        for marker, bound in read[1]:
-            for match in tag.finditer(marker):
-                names = traced.acs.setdefault(match.group(1), [])
-                if bound is not None and bound not in names:
-                    names.append(bound)
+    read = _python_markers(text) if suffix == ".py" else None
+    if suffix in TS_SUFFIXES:
+        read = _ts_markers(text)
+    if read is None:  # an unknown stack, or Python that doesn't tokenize: under the file alone
+        traced = Traced(path)
+        for match in tag.finditer(text):
+            traced.acs.setdefault(match.group(1), [])
         return traced
-    stack = STACKS.get(suffix)
-    found = [] if stack is None else [(m.end(), m.group(stack[1])) for m in stack[0].finditer(text)]
-    traced = Traced(path, tests=len(found))
-    for match in tag.finditer(text):
-        names = traced.acs.setdefault(match.group(1), [])
-        name = next((name for end, name in found if end > match.start()), None)
-        if name is not None and name not in names:
-            names.append(name)
+    traced = Traced(path, tests=read[0])
+    for marker, bound in read[1]:
+        for match in tag.finditer(marker):
+            names = traced.acs.setdefault(match.group(1), [])
+            if bound is not None and bound not in names:
+                names.append(bound)
     return traced
 
 

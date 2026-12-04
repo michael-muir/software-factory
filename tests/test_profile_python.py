@@ -57,7 +57,7 @@ def test_python_profile_matches_the_spec() -> None:
         "format": ["ruff", "format", "--check", "--extend-exclude", "./.factory", "."],
         "lint": ["ruff", "check", "--extend-exclude", "./.factory", "."],
         "types": ["mypy"],
-        "tests": ["coverage", "run", "-m", "pytest"],
+        "tests": ["coverage", "run", ".factory/gates/tools/pytest_ac.py"],
         "coverage": ["coverage", "report", "--fail-under={coverage_percent}"],
         "mutation": [
             "python",
@@ -150,13 +150,10 @@ def test_test_files_are_never_mutated() -> None:
 
 @pytest.mark.ac("E06-AC-05")
 def test_kill_test_uses_the_pinned_interpreter() -> None:
-    assert mutate_python.test_command("/py/bin/python3", []) == [
-        "/py/bin/python3",
-        "-m",
-        "pytest",
-        "-q",
-        "-x",
-    ]
+    command = mutate_python.test_command("/py/bin/python3", [])
+    assert command[0] == "/py/bin/python3"
+    assert Path(command[1]).name == "pytest_ac.py"
+    assert command[2:] == ["-q", "-x"]
 
 
 def only_git_on_path(folder: Path) -> str:

@@ -102,8 +102,11 @@ def select_sources(paths: Sequence[str]) -> list[str]:
 
 
 def test_command(python: str, extra: Sequence[str]) -> list[str]:
-    """The kill test: the pinned interpreter running pytest, stopping at the first failure."""
-    return [python, "-m", "pytest", "-q", "-x", *extra]
+    """The kill test: the pinned interpreter running pytest with the `ac` mark registered.
+
+    It stops at the first failure.
+    """
+    return [python, str(Path(__file__).resolve().parent / "pytest_ac.py"), "-q", "-x", *extra]
 
 
 def sample(ids: Sequence[str], seed: bytes, limit: int) -> list[str]:
