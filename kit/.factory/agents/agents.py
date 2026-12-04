@@ -1,7 +1,7 @@
 """Software Factory agent roles and test locks (E03, ADRs 0016 to 0018). Standard library only.
 
     python .factory/agents/agents.py [--root PATH] check
-    python .factory/agents/agents.py [--root PATH] lock [--replace] <task> <path>...
+    python .factory/agents/agents.py [--root PATH] lock [--replace [--remove P]...] <task> <path>...
     python .factory/agents/agents.py [--root PATH] unlock <task>
     python .factory/agents/agents.py [--root PATH] allow <role> <tool> [--path P] [--command C]
     python .factory/agents/agents.py hook claude-code      # PreToolUse JSON on stdin (ADR 0017)
@@ -505,8 +505,13 @@ def lock(
     *,
     replace: bool = False,
     approved_by: str | None = None,
+    remove: Sequence[Path] = (),
 ) -> Path:
-    """Write `.agentic/locks/<task>.toml` for `paths`, with who approved a relock if given."""
+    """Write `.agentic/locks/<task>.toml` for `paths`, with who approved a relock if given.
+
+    With `replace`, the files given are rehashed and every other file in the record keeps its
+    lock; a file leaves the record only when named in `remove` (#79).
+    """
     if _task_id(task) is not None or not (root / state.TASKS_REL / f"{task}.md").is_file():
         raise Refused(f"no task {task!r} in {state.TASKS_REL}/")
     record = root / LOCKS_REL / f"{task}.toml"
@@ -517,7 +522,16 @@ def lock(
     checked = validate(root)
     if checked:
         raise Refused("invalid lock records:\n" + "\n".join(map(str, checked)))
+    if remove and not replace:
+        raise Refused("--remove needs --replace")
     files: dict[str, str] = {}
+    if replace:
+        files = {rel: sha for rel, (sha, owner) in checked.locks.items() if owner == task}
+    for given in remove:
+        rel = repo_path(root, given)
+        if rel is None or rel not in files:
+            raise Refused(f"{given}: not in {task}'s lock record")
+        del files[rel]
     for given in paths:
         rel = repo_path(root, given)
         if rel is None:
@@ -528,6 +542,8 @@ def lock(
         if owner != task:
             raise Refused(f"{rel}: already locked by {owner}")
         files[rel] = lf_sha256((root / rel).read_bytes())
+    if not files:
+        raise Refused(f"no files left to lock for {task}; use unlock to remove the record")
     now = dt.datetime.now(dt.UTC).replace(microsecond=0)
     lines = [f"task = {state.toml_value(task)}", f"locked = {state.toml_value(now)}"]
     if approved_by is not None:
@@ -882,7 +898,10 @@ def _lock(root: Path, args: argparse.Namespace) -> int:
         [Path.cwd() / p for p in args.paths],
         replace=args.replace,
         approved_by=args.approved_by,
+        remove=[Path.cwd() / p for p in args.remove],
     )
+    for removed in args.remove:
+        print(f"removed {removed} from the lock")
     print(f"locked {record.relative_to(root).as_posix()}")
     return 0
 
@@ -915,10 +934,21 @@ def _parser() -> argparse.ArgumentParser:
         run=_check
     )
     lock_cmd = commands.add_parser("lock", help="lock test files for a task")
-    lock_cmd.add_argument("--replace", action="store_true", help="replace an existing lock")
+    lock_cmd.add_argument(
+        "--replace",
+        action="store_true",
+        help="relock: rehash the files given and keep the rest of the record",
+    )
+    lock_cmd.add_argument(
+        "--remove",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="with --replace, take PATH out of the record (repeatable)",
+    )
     lock_cmd.add_argument("--approved-by", help="who approved this relock, recorded in the record")
     lock_cmd.add_argument("task")
-    lock_cmd.add_argument("paths", nargs="+")
+    lock_cmd.add_argument("paths", nargs="*")
     lock_cmd.set_defaults(run=_lock)
     unlock_cmd = commands.add_parser("unlock", help="remove a task's lock record")
     unlock_cmd.add_argument("task")
