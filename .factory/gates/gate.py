@@ -708,6 +708,12 @@ def _json_out(text: str | None) -> Path | None:
     return path
 
 
+def _print_safely(text: str) -> None:
+    """Print, replacing characters the console's encoding can't show, such as cp1252 (#91)."""
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print(text.encode(encoding, errors="replace").decode(encoding))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gate.py", description="Run the repository gate.")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
@@ -772,9 +778,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         adapter_files,
         adapter_issues,
     )
-    print(report.to_json() if args.json else report.to_text())
-    if json_out is not None:
+    if json_out is not None:  # first, so a console that can't print the report can't lose it (#91)
         json_out.write_text(report.to_json() + "\n", encoding="utf-8", newline="\n")
+    _print_safely(report.to_json() if args.json else report.to_text())
     return 0 if report.verdict == "pass" else 1
 
 
