@@ -393,7 +393,11 @@ def _read_locks(root: Path, task: str, epic: str) -> Locked | None:
         target = root / file
         if not target.is_file():
             raise Refused(f"{rel} locks {file}, which does not exist")
-        files.append(trace_file(file, target.read_text(encoding="utf-8"), epic))
+        try:
+            text = target.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:  # a binary fixture, such as a .sqlite file: no tags (#92)
+            text = ""
+        files.append(trace_file(file, text, epic))
     return Locked(rel, _git(root, "log", "-1", "--format=%h", "--", rel), files)
 
 
