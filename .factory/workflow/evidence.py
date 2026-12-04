@@ -163,9 +163,10 @@ TS_COMMENT = "comment"
 TS_CODE = "code"
 # test(, it.only(, and test.each([...])( whose first call holds no nested parentheses
 TS_TEST_CALL = re.compile(r"(?<![\w$.])(?:test|it)(?:\.\w+)*(?:\s*\([^()]*\))?\s*\(\s*$")
-# A / starts a regex literal, not a division, after one of these (or at the start of the file)
+# A / starts a regex literal, not a division, after one of these (or at the start of the file).
+# Not after ++ or -- (a value ends there) or < (a JSX closing tag such as </p>).
 TS_REGEX_AFTER = re.compile(
-    r"(?:^|[(,=:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of|void))\s*$"
+    r"(?:^|(?<!\+)\+|(?<!-)-|[(,=:\[!&|?{};*%>~^]|\b(?:return|typeof|case|in|of|void))\s*$"
 )
 
 
