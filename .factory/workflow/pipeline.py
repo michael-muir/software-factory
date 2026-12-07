@@ -2442,12 +2442,15 @@ def _cost(log: Path) -> str | None:
     candidates = [text, *reversed(text.splitlines())]
     for candidate in candidates:
         try:
-            data = json.loads(candidate)
+            data = json.loads(candidate, parse_float=decimal.Decimal)  # exact, not a float (#110)
         except json.JSONDecodeError:
             continue
         value = data.get("total_cost_usd") if isinstance(data, dict) else None
-        if isinstance(value, int | float) and not isinstance(value, bool) and value >= 0:
-            return str(decimal.Decimal(str(value)).normalize())
+        if isinstance(value, bool) or not isinstance(value, int | decimal.Decimal):
+            continue
+        exact = decimal.Decimal(value)
+        if exact.is_finite() and exact >= 0:
+            return format(exact.normalize(), "f")
     return None
 
 
