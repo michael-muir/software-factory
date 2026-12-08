@@ -74,7 +74,7 @@
     ".factory/workflow/docs.py": "bf9a5da59d04a60717fb1066af20fe78611a7b2d6ec0bad29c1108bce88a6072",
     ".factory/workflow/evidence.py": "97c5cfcd0bac4197010f3bd442b9f2cb112851e7f70bceb56a9df442210a45b2",
     ".factory/workflow/pipeline.md": "2f08c09c8b8fe7a0cb9aee6e387fa3260ff9581a5b99e36d303feaa683e26d98",
-    ".factory/workflow/pipeline.py": "91ddfdcada854abae2d2827870c961dbb20f23cc6df28f11e119ad6fa0abf0d6",
+    ".factory/workflow/pipeline.py": "f9eb750d5298965377583815af1b6e729b56e4545898265f334d33d8fb408296",
     ".factory/workflow/templates/adr.md": "b00c6fe38d06f86e7a5fe55b2c527d983aae91bb6418a83dd869a54787cec036",
     ".factory/workflow/templates/design.md": "ca4e7bd0fa7daf977267cf345abd8c0874759f8d5bbe75e363eb50bfc69ff4e2",
     ".factory/workflow/templates/pr-evidence.md": "dc243ca7505f5fafdcfeb08fa01744cee85466df9b3018cc4f8c381a857c3723",
