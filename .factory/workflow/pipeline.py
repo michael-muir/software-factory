@@ -1100,6 +1100,8 @@ class RunnerError(Exception):
 
 
 RUN_PY = FACTORY / "runner" / "run.py"
+RUNNER_ENDED = ("succeeded", "failed", "halted")  # run.py FINISHED
+CLOSE_WAIT_S = 60.0  # how long run waits for the daemon to end a closed runner job
 JOBS_PY = FACTORY / "control" / "jobs.py"
 
 
@@ -1729,9 +1731,21 @@ class Driver:
         run["closed"] = True
         try:
             self.runner.close(run["id"])
+            self._await_end(run["id"])
         except RunnerError as exc:
             self.rec["warnings"].append(f"closing runner job {run['id']}: {exc}")
         self.job.save()
+
+    def _await_end(self, run_id: str) -> None:
+        """Wait for the daemon to end a closed runner job, so `run` returns after it (#103)."""
+        deadline = time.monotonic() + CLOSE_WAIT_S
+        while self.runner.status(run_id).get("status") not in RUNNER_ENDED:
+            if time.monotonic() >= deadline:
+                self.rec["warnings"].append(
+                    f"runner job {run_id} had not ended {CLOSE_WAIT_S:g} s after it was closed"
+                )
+                return
+            time.sleep(max(self.poll, 0.05))
 
     def _stop(self, reason: str) -> int:
         """Stop for a human: record why, end the open runner job, and mark the E18 job blocked."""

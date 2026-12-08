@@ -4,6 +4,7 @@ All notable changes to Software Factory are recorded here, in the form of [Keep 
 
 ## [Unreleased]
 
+- Fixed: after `pipeline.py run` closes a runner job, it waits until the daemon has ended it (succeeded, failed or halted) before going on, so `run.py status` never shows a job `run` has finished with as still running. If the daemon hasn't ended the job after 60 s, the job record gets a warning and the run continues (E13, #103).
 - Fixed: the pre-push hook gates the commits being pushed, not the working tree. When the pushed tip is HEAD and nothing is uncommitted or untracked, it gates in place as before; otherwise it gates each pushed commit in a temporary detached worktree, so an uncommitted edit can neither block nor pass a push (E07, #110).
 - Fixed: a session's cost is read with `parse_float=Decimal` and stored as the exact decimal text of `total_cost_usd`, never through a float (E13, #110).
 - Fixed: in a TS/JS test file, `evidence.py` now traces an AC only through a comment or a test's title. A tag in a `//` or `/* */` comment binds to the next test. A tag in the title of `test("…")` or `it("…")` binds to that test. A tag in any other string or template literal, such as `"// E31-AC-01"`, binds to no test. The kit now registers the `ac` pytest mark, so `@pytest.mark.ac("E31-AC-01")` no longer warns in an installed repo (E31, ADR 0054).
