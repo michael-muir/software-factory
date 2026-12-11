@@ -70,7 +70,7 @@ STATUSES = ("open", "blocked", "done", "cancelled")
 ENDED = ("done", "cancelled")
 RECORD_VERSION = 1
 CONFIG_REL = Path(".agentic") / "config.toml"
-BUSY_TIMEOUT_S = 10.0
+BUSY_TIMEOUT_S = 30.0  # 10 s lost writes with 20 writers on a loaded Windows runner (#122)
 SETTABLE = ("title", "track", "phase", "status", "task", "branch", "worktree")
 
 

@@ -21,4 +21,4 @@ The index, `<git-common-dir>/factory/index.sqlite`, answers in one place what ev
 - The index is a cache that can always be rebuilt. If it's corrupted, the cost is a rebuild and the live leases, never a job.
 - Reads cost a few file reads per worktree. That's cheap at the scale of one machine, and it's what keeps `state.py` free of SQLite.
 - Each slice that adds tables adds a migration, so migration is tested for real from E18's own history, not just on a fixture.
-- Without WAL, a reader briefly blocks a writer. The 10-second busy timeout and short transactions keep that invisible at this scale. WAL can come later by migration, if the dashboard (E27) needs it.
+- Without WAL, a reader briefly blocks a writer. The 30-second busy timeout (10 seconds until #122) and short transactions keep that invisible at this scale. WAL can come later by migration, if the dashboard (E27) needs it.
