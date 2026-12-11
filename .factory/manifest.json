@@ -27,7 +27,7 @@
     ".factory/agents/core/test-designer.md": "ccec2b0d2c29e729fee11abd8eb388481e9409895f6e05d2bda58b8a9efab43b",
     ".factory/agents/core/verifier.md": "1e11e1ff23a17a9e8a17de0794d98d05603ea757d2c61049a5aa605ee32e3ad9",
     ".factory/agents/cursor-hook": "b047603a1eea2a3aeb58ab648006ca98441a083d44ad8273b7b98dd02a582cf4",
-    ".factory/control/jobs.py": "f85b75c87daa1bf8782fb1a69a23a6bbed3cbc48c678e693544b9bc0dbf0bf5a",
+    ".factory/control/jobs.py": "7a8a969843702d570a05e379f3eb8e4ecde0cecb19bcdd249efe72eec07ccb2f",
     ".factory/gates/gate.py": "2dc3672360b359b005a381c0d7fddacdf13ee47777f8b061ae54e0a504ed9a27",
     ".factory/gates/hooks/pre-commit": "da1de00b7e0c59878a3fecc4ce860932768257a0245444ce2b41943a7cc7e814",
     ".factory/gates/hooks/pre-push": "26cc1c0474a70e584489bbe3be2dfa2d00deb8f35e801b7238502b551da7bab7",
