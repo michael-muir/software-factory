@@ -96,3 +96,5 @@ source = [
 max-mutants = 20
 # Kill test: the fast suite only. Slow tests run real tools and take minutes each.
 test-args = ["-m", "not slow"]
+# Kill test: only the test files that name the mutated module (#111).
+test-selection = "referencing"

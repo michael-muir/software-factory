@@ -18,6 +18,7 @@ import hashlib
 import importlib.util
 import json
 import random
+import re
 import shlex
 import shutil
 import sqlite3
@@ -38,6 +39,8 @@ from changed_lines import Ranges, changed_lines, in_ranges  # noqa: E402
 DEFAULT_MAX_MUTANTS = 100
 MUTANT_TIMEOUT_S = 300.0
 SECTION = "[tool.software-factory.mutation]"
+SELECTIONS = ("all", "referencing")
+MAX_SELECTED_FILES = 300  # past this, a command line gets long; run the whole suite instead
 
 
 class HelperError(Exception):
@@ -59,6 +62,7 @@ def _db(path: Path) -> Iterator[sqlite3.Connection]:
 class Settings:
     max_mutants: int = DEFAULT_MAX_MUTANTS
     test_args: list[str] = field(default_factory=list)
+    test_selection: str = "all"
 
 
 def load_settings(root: Path) -> Settings:
@@ -74,7 +78,10 @@ def load_settings(root: Path) -> Settings:
     test_args = section.get("test-args", [])
     if not isinstance(test_args, list) or not all(isinstance(a, str) for a in test_args):
         raise HelperError(f"{SECTION} test-args must be a list of strings")
-    return Settings(max_mutants, list(test_args))
+    selection = section.get("test-selection", "all")
+    if selection not in SELECTIONS:
+        raise HelperError(f"{SECTION} test-selection must be one of: {', '.join(SELECTIONS)}")
+    return Settings(max_mutants, list(test_args), selection)
 
 
 def is_test_file(path: str) -> bool:
@@ -107,6 +114,85 @@ def test_command(python: str, extra: Sequence[str]) -> list[str]:
     It stops at the first failure.
     """
     return [python, str(Path(__file__).resolve().parent / "pytest_ac.py"), "-q", "-x", *extra]
+
+
+def _is_test_module(rel: str) -> bool:
+    name = PurePosixPath(rel).name
+    return (name.startswith("test_") and name.endswith(".py")) or name.endswith("_test.py")
+
+
+# `import a.b.NAME`, `from a.NAME import x`, or `from a import x, NAME`; {alt} is the names.
+_IMPORTS = (
+    r"^\s*(?:import|from)\s+(?:[\w.]*\.)?(?:{alt})\b"
+    r"|^\s*from\s+[\w.]+\s+import\s+\(?[\w\s,]*\b(?:{alt})\b"
+)
+
+
+def referencing_tests(root: Path, sources: Sequence[str]) -> list[str] | None:
+    """The test modules that name a mutated module, directly or through a test helper that does
+    (#111). None when there are none, or too many to list: then the whole suite runs.
+
+    A name is matched as a word, so this errs towards running more tests, never fewer than the
+    ones that import or run the module.
+    """
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
+        cwd=root,
+        capture_output=True,
+        check=False,
+    ).stdout.decode("utf-8", errors="surrogateescape")
+    files = [rel for rel in listed.split("\0") if rel and is_test_file(rel)]
+    texts: dict[str, str] = {}
+    for rel in files:
+        with contextlib.suppress(OSError):
+            texts[rel] = (root / rel).read_text(encoding="utf-8", errors="replace")
+    tests = {rel: text for rel, text in texts.items() if _is_test_module(rel)}
+    helpers = {rel: text for rel, text in texts.items() if rel not in tests}
+    names = {PurePosixPath(src.replace("\\", "/")).stem for src in sources}
+    through: set[str] = set()  # helpers that import a mutated module, or a helper that does
+    while True:
+        alt = "|".join(sorted(map(re.escape, names)))
+        imports = re.compile(_IMPORTS.format(alt=alt), re.M)
+        newly = {
+            rel for rel, text in helpers.items() if rel not in through and imports.search(text)
+        }
+        if not newly:
+            break
+        through |= newly
+        names |= {PurePosixPath(rel).stem for rel in newly}
+    alt = "|".join(sorted(map(re.escape, names)))
+    named = re.compile(
+        _IMPORTS.format(alt=alt)  # imports it
+        + rf"|\b(?:{alt})\.py\b"  # names its file, to run it
+        rf"""|["'](?:{alt})["']""",  # names it in a string, such as a path part
+        re.M,
+    )
+    marked = {rel for rel, text in tests.items() if named.search(text)}
+    chosen = sorted(rel for rel in marked if _is_test_module(rel))
+    if not chosen or len(chosen) > MAX_SELECTED_FILES:
+        return None
+    return chosen
+
+
+def _narrowed(command: Sequence[str], tests: Sequence[str], cwd: Path) -> list[str] | None:
+    """The kill test run on `tests` only, without the tests that fail there before any
+    mutation, such as a check that every AC has a test, which needs the whole suite. A test
+    that already fails can't kill a mutant. None if the narrowed run still fails: run them all.
+    """
+    narrowed = [*command, *tests]
+    passed, output = kill_test([*narrowed, "--maxfail=0", "-rfE"], cwd)
+    if passed:
+        return narrowed
+    failing = [
+        line[len("FAILED ") :].split(" - ")[0].strip()
+        for line in output.splitlines()
+        if line.startswith("FAILED ")
+    ]
+    if not failing or any(line.startswith("ERROR ") for line in output.splitlines()):
+        return None
+    for nodeid in failing:
+        narrowed += ["--deselect", nodeid]
+    return narrowed if tests_pass(narrowed, cwd) else None
 
 
 def sample(ids: Sequence[str], seed: bytes, limit: int) -> list[str]:
@@ -273,6 +359,16 @@ def run(
         )
         command = test_command(sys.executable, settings.test_args)
         project_copy(root, copy)
+        if settings.test_selection == "referencing":
+            chosen_tests = referencing_tests(root, sources)
+            narrowed = None if chosen_tests is None else _narrowed(command, chosen_tests, copy)
+            if chosen_tests is None:
+                print("kill test: no test file names the mutated code, so all tests run")
+            elif narrowed is None:
+                print("kill test: the tests that name the mutated code fail alone, so all run")
+            else:
+                print(f"kill test: the {_count(len(chosen_tests), 'test file')} that name it")
+                command = narrowed
         passed, _ = kill_test(command, copy)
         if not passed:
             passed, output = kill_test(command, root)

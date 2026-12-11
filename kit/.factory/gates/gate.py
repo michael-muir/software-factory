@@ -316,7 +316,10 @@ def _execute(argv: list[str], root: Path, timeout_s: int) -> tuple[int | None, b
     try:
         output, _ = process.communicate(timeout=timeout_s)
         return process.returncode, output, False
-    except subprocess.TimeoutExpired:
+    except BaseException as exc:
+        if not isinstance(exc, subprocess.TimeoutExpired):
+            _kill_tree(process)  # interrupted or stopped: leave no check running (#111)
+            raise
         _kill_tree(process)
         try:
             output, _ = process.communicate(timeout=10)
@@ -714,6 +717,22 @@ def _print_safely(text: str) -> None:
     print(text.encode(encoding, errors="replace").decode(encoding))
 
 
+STOP_SIGNALS = ("SIGTERM", "SIGHUP", "SIGBREAK")  # the ones a platform lacks are skipped
+
+
+def _exit_on_stop_signals() -> None:
+    """Turn a stop signal into SystemExit, so the running check's tree is killed (#111)."""
+
+    def stop(signum: int, _frame: object) -> None:
+        raise SystemExit(128 + signum)
+
+    for name in STOP_SIGNALS:
+        number = getattr(signal, name, None)
+        if number is not None:
+            with contextlib.suppress(OSError, ValueError):  # ValueError: not the main thread
+                signal.signal(number, stop)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gate.py", description="Run the repository gate.")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
@@ -785,4 +804,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    _exit_on_stop_signals()
     sys.exit(main())

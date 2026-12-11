@@ -4,6 +4,8 @@ All notable changes to Software Factory are recorded here, in the form of [Keep 
 
 ## [Unreleased]
 
+- Mutation testing can run each mutant against only the tests that name the mutated module: set `test-selection = "referencing"` in `[tool.software-factory.mutation]`. A test file counts when it imports the module, names its `.py` file, or names it in quotes, directly or through a test helper that imports it. If nothing names the module, the whole suite runs. The default stays `"all"`. For `pipeline.py` this repo now runs 24 of 111 test files per mutant (E06, #111).
+- Fixed: a gate that is interrupted (Ctrl-C), sent SIGTERM, SIGHUP or SIGBREAK, or stopped by an error now kills the running check's whole process tree, as it already did on a timeout. A stopped gate no longer leaves mutation workers running (E06, #111).
 - Fixed: the job index's SQLite busy timeout is now 30 seconds instead of 10. With 20 processes writing at once on a loaded Windows runner, a write could wait longer than 10 seconds and fail with "database is locked". The E18 spec, ADR 0051 and the design now say 30 seconds (E18, #122).
 - Fixed: after `pipeline.py run` closes a runner job, it waits until the daemon has ended it (succeeded, failed or halted) before going on, so `run.py status` never shows a job `run` has finished with as still running. If the daemon hasn't ended the job after 60 s, the job record gets a warning and the run continues (E13, #103).
 - Fixed: the pre-push hook gates the commits being pushed, not the working tree. When the pushed tip is HEAD and nothing is uncommitted or untracked, it gates in place as before; otherwise it gates each pushed commit in a temporary detached worktree, so an uncommitted edit can neither block nor pass a push (E07, #110).
