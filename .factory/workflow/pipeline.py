@@ -2872,6 +2872,58 @@ def _resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def _adopt(args: argparse.Namespace) -> int:
+    """Record a PR opened outside the ship stage (#133) and wait for its merge, as if the
+    driver had opened it: the job moves to awaiting-merge and `run` watches the PR."""
+    here = _toplevel(Path.cwd())
+    with Job(here, args.job, _session_id(args.session)) as job:
+        rec = job.record
+        if rec["stage"] != "ship":
+            raise Refused(f"job {args.job} is at the {rec['stage']} stage, not ship")
+        if rec["status"] in ("done", "cancelled", "awaiting-merge"):
+            raise Refused(f"job {args.job} is {rec['status']}")
+        driver = Driver(job, runner_for(job.root))
+        task = str(rec["task"])
+        try:
+            entry = driver._entry(task)
+        except _Stop as stop:
+            raise Refused(str(stop)) from None
+        branch = args.branch or f"factory/{job.id}-t{driver._task_number(task)}"
+        head = args.head
+        if not head:
+            try:
+                listed = _git(job.root, "ls-remote", "--heads", "origin", f"refs/heads/{branch}")
+            except GitError as exc:
+                raise BadInput(f"can't read {branch} from origin: {exc}") from None
+            head = listed.split()[0] if listed.strip() else ""
+            if not head:
+                raise BadInput(f"origin has no branch {branch}; give its commit with --head")
+        attempt = driver._attempt()
+        entry.update(pr=str(args.pr), branch=branch, head=head, opened=attempt, merged=False)
+        rec["decisions"].append(
+            {
+                "checkpoint": "ship",
+                "verdict": "adopt",
+                "by": args.by,
+                "at": _now(),
+                "note": args.note or "",
+                "task": task,
+                "attempt": attempt,
+                "pr": str(args.pr),
+            }
+        )
+        if rec["sessions"] and "exit_code" not in rec["sessions"][-1]:
+            rec["sessions"][-1]["exit_code"] = -1
+        for run in rec["runs"]:
+            if run.get("task") == task and not run.get("closed"):
+                driver._close(run)
+        rec["status"], rec["reason"] = "awaiting-merge", ""
+        job.save()
+        driver._sync_e18()
+    print(f"{args.job}: adopted {args.pr} for {task}; awaiting-merge")
+    return 0
+
+
 def _cancel(args: argparse.Namespace) -> int:
     here = _toplevel(Path.cwd())
     with Job(here, args.job, _session_id(args.session)) as job:
@@ -3105,6 +3157,16 @@ def _parser() -> argparse.ArgumentParser:
     res.add_argument("--note", help="for the role's next try")
     res.add_argument("--session", help="the session id")
     res.set_defaults(func=_resume)
+
+    ado = commands.add_parser("adopt", help="record a PR opened by hand and await its merge")
+    ado.add_argument("job")
+    ado.add_argument("--pr", required=True, help="the PR's ref (GitHub: its number)")
+    ado.add_argument("--by", required=True, help="who adopts it")
+    ado.add_argument("--branch", help="its branch (default: the branch ship would push)")
+    ado.add_argument("--head", help="the commit it merges (default: the branch's on origin)")
+    ado.add_argument("--note", help="why it was opened by hand")
+    ado.add_argument("--session", help="the session id")
+    ado.set_defaults(func=_adopt)
 
     can = commands.add_parser("cancel", help="cancel the job and its open runner job")
     can.add_argument("job")
