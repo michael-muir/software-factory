@@ -174,6 +174,27 @@ def referencing_tests(root: Path, sources: Sequence[str]) -> list[str] | None:
     return chosen
 
 
+def _narrowed(command: Sequence[str], tests: Sequence[str], cwd: Path) -> list[str] | None:
+    """The kill test run on `tests` only, without the tests that fail there before any
+    mutation, such as a check that every AC has a test, which needs the whole suite. A test
+    that already fails can't kill a mutant. None if the narrowed run still fails: run them all.
+    """
+    narrowed = [*command, *tests]
+    passed, output = kill_test([*narrowed, "--maxfail=0", "-rfE"], cwd)
+    if passed:
+        return narrowed
+    failing = [
+        line[len("FAILED ") :].split(" - ")[0].strip()
+        for line in output.splitlines()
+        if line.startswith("FAILED ")
+    ]
+    if not failing or any(line.startswith("ERROR ") for line in output.splitlines()):
+        return None
+    for nodeid in failing:
+        narrowed += ["--deselect", nodeid]
+    return narrowed if tests_pass(narrowed, cwd) else None
+
+
 def sample(ids: Sequence[str], seed: bytes, limit: int) -> list[str]:
     """A deterministic sample of at most `limit` ids: same ids and seed give the same sample."""
     ordered = sorted(ids)
@@ -337,14 +358,17 @@ def run(
             workdir / "session.sqlite",
         )
         command = test_command(sys.executable, settings.test_args)
+        project_copy(root, copy)
         if settings.test_selection == "referencing":
             chosen_tests = referencing_tests(root, sources)
+            narrowed = None if chosen_tests is None else _narrowed(command, chosen_tests, copy)
             if chosen_tests is None:
                 print("kill test: no test file names the mutated code, so all tests run")
+            elif narrowed is None:
+                print("kill test: the tests that name the mutated code fail alone, so all run")
             else:
                 print(f"kill test: the {_count(len(chosen_tests), 'test file')} that name it")
-                command = [*command, *chosen_tests]
-        project_copy(root, copy)
+                command = narrowed
         passed, _ = kill_test(command, copy)
         if not passed:
             passed, output = kill_test(command, root)

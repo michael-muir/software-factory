@@ -127,3 +127,26 @@ def test_a_stop_signal_becomes_system_exit() -> None:
         assert stopped.value.code == 128 + signal.SIGTERM
     finally:
         signal.signal(signal.SIGTERM, before)
+
+
+def test_tests_that_fail_alone_are_deselected_from_the_narrowed_kill_test(tmp_path: Path) -> None:
+    (tmp_path / "test_ok.py").write_text("def test_ok():\n    pass\n", encoding="utf-8")
+    (tmp_path / "test_whole.py").write_text(
+        "def test_needs_the_whole_suite():\n    assert False\n\ndef test_fine():\n    pass\n",
+        encoding="utf-8",
+    )
+    command = [sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "-n", "0"]
+    narrowed = mutate_python._narrowed(command, ["test_ok.py", "test_whole.py"], tmp_path)
+    assert narrowed == [
+        *command,
+        "test_ok.py",
+        "test_whole.py",
+        "--deselect",
+        "test_whole.py::test_needs_the_whole_suite",
+    ]
+
+
+def test_a_narrowed_run_that_cannot_collect_falls_back_to_all(tmp_path: Path) -> None:
+    (tmp_path / "test_broken.py").write_text("import no_such_module_111\n", encoding="utf-8")
+    command = [sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "-n", "0"]
+    assert mutate_python._narrowed(command, ["test_broken.py"], tmp_path) is None
