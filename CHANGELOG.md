@@ -4,6 +4,7 @@ All notable changes to Software Factory are recorded here, in the form of [Keep 
 
 ## [Unreleased]
 
+- Fixed: on Linux and macOS, a gate killed with SIGKILL no longer leaves its running check behind. Each check gets a small watchdog in a session of its own; when the gate dies without standing it down, the watchdog kills the check's process group. E16's runner kills jobs this way (E06, #143).
 - `pipeline.py adopt <job> --pr REF --by NAME`: records a PR opened outside the ship stage (for example after a push made with `--no-verify`) for the current task and moves the job to `awaiting-merge`, so `run` watches it instead of opening a second PR. `--branch` and `--head` default to the branch ship would push and its commit on origin (E13, #133).
 - Mutation testing can run each mutant against only the tests that name the mutated module: set `test-selection = "referencing"` in `[tool.software-factory.mutation]`. A test file counts when it imports the module, names its `.py` file, or names it in quotes, directly or through a test helper that imports it. If nothing names the module, the whole suite runs. The default stays `"all"`. For `pipeline.py` this repo now runs 24 of 111 test files per mutant (E06, #111).
 - Fixed: a gate that is interrupted (Ctrl-C), sent SIGTERM, SIGHUP or SIGBREAK, or stopped by an error now kills the running check's whole process tree, as it already did on a timeout. A stopped gate no longer leaves mutation workers running (E06, #111).
