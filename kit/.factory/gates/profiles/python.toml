@@ -12,6 +12,8 @@
 #     [tool.software-factory.mutation]
 #     max-mutants = 100   # deterministic sample cap per run
 #     test-args = []      # extra pytest args for the kill test, e.g. ["-m", "not slow"]
+#     test-selection = "all"  # or "referencing": run only the test files that name
+#                             # the mutated module, directly or via a helper
 
 name = "python"
 detect = ["pyproject.toml", "setup.py", "setup.cfg"]
