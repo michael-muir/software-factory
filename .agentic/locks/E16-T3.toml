@@ -1,9 +1,10 @@
 task = "E16-T3"
-locked = 2026-11-21T05:28:36Z
+locked = 2026-12-12T14:17:51Z
+approved_by = "michael-muir"
 
 [[files]]
 path = "tests/_halt.py"
-sha256 = "5e53d7c219aa08e1498c2336dd9118da9a7dbac9f216b9b2396277a4efc01b20"
+sha256 = "e0cd12dc167f6fac6b6e25063069337c3d79fe2163f19e927e835f66e0f4a56d"
 
 [[files]]
 path = "tests/fixtures/runner/tree.py"

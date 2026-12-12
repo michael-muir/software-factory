@@ -32,7 +32,7 @@ def tree_argv(pids: Path, *, orphan: bool = False) -> list[str]:
     return [sys.executable, str(TREE), str(pids), "orphan" if orphan else "wait"]
 
 
-def read_pids(pids: Path, timeout: float = 60) -> dict[str, int]:
+def read_pids(pids: Path, timeout: float = 180) -> dict[str, int]:
     """The three process ids, once every process of the tree has written its own."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

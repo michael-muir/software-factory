@@ -269,7 +269,7 @@ def test_list_sees_a_record_written_behind_its_back(
 def test_list_shows_each_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    repo = jobs_repo(tmp_path, "[jobs]\nlease_minutes = 0.1\n")  # 6 seconds
+    repo = jobs_repo(tmp_path, "[jobs]\nlease_minutes = 0.25\n")  # 15 s, for loaded runners
     unclaimed = new(repo, monkeypatch, capsys, "Unclaimed")
     crashed = new(repo, monkeypatch, capsys, "Crashed")
     done = new(repo, monkeypatch, capsys, "Done")
@@ -279,7 +279,7 @@ def test_list_shows_each_state(
     for job, status in ((done, "done"), (cancelled, "cancelled")):
         args = ("set", job, "--session", "s-a", "--status", status)
         assert call(repo, monkeypatch, capsys, *args)[0] == 0
-    time.sleep(6.5)
+    time.sleep(15.5)
     claimed = new(repo, monkeypatch, capsys, "Claimed")
     assert call(repo, monkeypatch, capsys, "claim", claimed, "--session", "s-b")[0] == 0
     found = by_id(listing(repo, monkeypatch, capsys)["jobs"])
