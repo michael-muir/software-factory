@@ -594,6 +594,18 @@ def usage_total(repo: Repo, job_id: str) -> decimal.Decimal:
     return total
 
 
+def _clock_start(repo: Repo, job_id: str, started: dt.datetime) -> dt.datetime:
+    """When the time cap's clock started: the job's start, or its last `clock` restart (#107)."""
+    try:
+        text = (repo.job(job_id) / "clock").read_text(encoding="utf-8").strip()
+        restarted = dt.datetime.fromisoformat(text)
+    except (OSError, ValueError):
+        return started
+    if restarted.tzinfo is None:
+        return started
+    return max(started, restarted)
+
+
 def _refuse_if_finished(repo: Repo, job_id: str) -> None:
     record = read_record(repo, job_id)
     if record is not None and record.get("status") in FINISHED:
@@ -1181,7 +1193,9 @@ class Daemon:
             self.halt(job, now, f"cost cap (${cap:.2f})")
             return True
         minutes = self.config.job_timeout_minutes
-        if now - job.record["started"] >= dt.timedelta(minutes=minutes):
+        if now - _clock_start(self.repo, job.id, job.record["started"]) >= dt.timedelta(
+            minutes=minutes
+        ):
             self.halt(job, now, f"time cap ({minutes:g} min)")
             return True
         return False
@@ -1407,6 +1421,21 @@ def _close(args: argparse.Namespace, argv: list[str] | None) -> int:
     return 0
 
 
+def _clock(args: argparse.Namespace, argv: list[str] | None) -> int:
+    """Restart an open job's time-cap clock, as a pipeline does at each new stage (#107)."""
+    if argv is not None:
+        raise BadInput("clock takes no command")
+    repo = find_repo(Path.cwd())
+    request = find_request(repo, args.job)
+    if not request["open"]:
+        raise Refused(f"job {args.job} was submitted without --open; its clock can't restart")
+    _refuse_if_finished(repo, args.job)
+    folder = repo.job(args.job)
+    folder.mkdir(parents=True, exist_ok=True)
+    _write_atomic(folder / "clock", _now().isoformat() + "\n")
+    return 0
+
+
 def _cancel(args: argparse.Namespace, argv: list[str] | None) -> int:
     if argv is not None:
         raise BadInput("cancel takes no command")
@@ -1540,6 +1569,10 @@ def _parser() -> argparse.ArgumentParser:
     close = commands.add_parser("close", help="say that no more commands will come")
     close.add_argument("job")
     close.set_defaults(run=_close)
+
+    clock = commands.add_parser("clock", help="restart an open job's time-cap clock")
+    clock.add_argument("job")
+    clock.set_defaults(run=_clock)
 
     usage = commands.add_parser("usage", help="add dollars to a job's cost ledger")
     usage.add_argument("job")

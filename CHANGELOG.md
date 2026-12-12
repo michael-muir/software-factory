@@ -4,6 +4,7 @@ All notable changes to Software Factory are recorded here, in the form of [Keep 
 
 ## [Unreleased]
 
+- `run.py clock <job>` restarts an open runner job's time-cap clock. `pipeline.py` uses it at each new stage of a slice's runner job, so the reviews, docs and ship stages no longer run out of the time a slice's gates and first reviews used. A job that is never restarted is capped from its start, as before (E16, E13, #107).
 - Fixed: timing tests that failed on loaded Windows machines (#108). `-n auto` now starts at most 8 pytest workers (`PYTEST_XDIST_AUTO_NUM_WORKERS` still overrides it). E18's two real-time lease tests use 12 s and 15 s leases instead of 3 s and 6 s, and E16's tree helper waits up to 180 s for a process tree to start. These locked tests were relocked with the product owner's approval; their expectations are unchanged. The Python profile's mutation time cap is now 5400 s (E16, E18).
 - Fixed: on Linux and macOS, a gate killed with SIGKILL no longer leaves its running check behind. Each check gets a small watchdog in a session of its own; when the gate dies without standing it down, the watchdog kills the check's process group. E16's runner kills jobs this way (E06, #143).
 - `pipeline.py adopt <job> --pr REF --by NAME`: records a PR opened outside the ship stage (for example after a push made with `--no-verify`) for the current task and moves the job to `awaiting-merge`, so `run` watches it instead of opening a second PR. `--branch` and `--head` default to the branch ship would push and its commit on origin (E13, #133).
