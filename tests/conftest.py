@@ -49,3 +49,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         for marker in item.iter_markers(name="ac"):
             ids.update(str(arg) for arg in marker.args)
     config.stash[COLLECTED_AC_IDS] = ids
+
+
+MAX_AUTO_WORKERS = 8  # #108: on a many-core machine, `-n auto` starved the timing tests
+
+
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
+    """`-n auto` uses at most 8 workers; PYTEST_XDIST_AUTO_NUM_WORKERS still overrides it."""
+    return max(1, min(os.cpu_count() or 1, MAX_AUTO_WORKERS))

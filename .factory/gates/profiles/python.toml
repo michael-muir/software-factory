@@ -47,4 +47,4 @@ command = [
     "{base_ref}",
     "{changed_files}",
 ]
-timeout_s = 3600  # slow CI runners (Windows passed 1800 s on PRs touching big kit files)
+timeout_s = 5400  # slow runners; a loaded Windows PC hit 3600 s on gate.py (#108)
