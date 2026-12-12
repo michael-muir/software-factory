@@ -313,6 +313,7 @@ def _execute(argv: list[str], root: Path, timeout_s: int) -> tuple[int | None, b
     process = subprocess.Popen(
         argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **group
     )
+    watchdog = _watch(process.pid)
     try:
         output, _ = process.communicate(timeout=timeout_s)
         return process.returncode, output, False
@@ -326,6 +327,48 @@ def _execute(argv: list[str], root: Path, timeout_s: int) -> tuple[int | None, b
         except subprocess.TimeoutExpired:
             output = b""
         return None, output, True
+    finally:
+        _release(watchdog)
+
+
+# A SIGKILLed gate can't clean up, and its check runs in a session of its own, so it outlives a
+# kill of the gate's process group (#143). On POSIX a watchdog in yet another session holds a
+# pipe from the gate: end of file without a word means the gate died, so it kills the check's
+# group. The gate writes a byte to stand it down.
+WATCHDOG = """
+import os, signal, sys
+if not sys.stdin.buffer.read(1):
+    try:
+        os.killpg(int(sys.argv[1]), signal.SIGKILL)
+    except OSError:
+        pass
+"""
+
+
+def _watch(pgid: int) -> subprocess.Popen[bytes] | None:
+    if sys.platform == "win32":
+        return None
+    try:
+        return subprocess.Popen(
+            [sys.executable, "-I", "-c", WATCHDOG, str(pgid)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        return None
+
+
+def _release(watchdog: subprocess.Popen[bytes] | None) -> None:
+    if watchdog is None or watchdog.stdin is None:
+        return
+    try:
+        watchdog.stdin.write(b"x")
+        watchdog.stdin.close()
+        watchdog.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def run_check(root: Path, profile: Profile, spec: CheckSpec) -> Result:
