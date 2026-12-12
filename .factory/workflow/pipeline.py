@@ -1144,6 +1144,9 @@ class CliRunner:
     def close(self, job_id: str) -> None:
         self._run("close", job_id)
 
+    def clock(self, job_id: str) -> None:
+        self._run("clock", job_id)
+
     def status(self, job_id: str) -> dict[str, Any]:
         data = json.loads(self._run("status", job_id, "--json"))
         return dict(data)
@@ -1575,6 +1578,8 @@ class Driver:
         """Write the command down, then send it on the runner job (so a crash never sends it
         twice). `role` is the session's role, or one of DRIVER_ROLES."""
         if current.name not in run["stages"]:
+            if run["stages"]:
+                self._restart_clock(run)
             run["stages"].append(current.name)
         try:
             index = len(self.runner.status(run["id"]).get("commands", [])) + 1
@@ -1595,6 +1600,16 @@ class Driver:
         )
         self.job.save()  # written down before it's sent
         return self._dispatch(self.rec["sessions"][-1])
+
+    def _restart_clock(self, run: dict[str, Any]) -> None:
+        """A runner job holds a whole slice, so each new stage gets the full time cap (#107)."""
+        clock = getattr(self.runner, "clock", None)
+        if clock is None:
+            return
+        try:
+            clock(run["id"])
+        except RunnerError as exc:
+            self.rec["warnings"].append(f"time cap not restarted for {run['id']}: {exc}")
 
     def _dispatch(self, session: dict[str, Any]) -> int:
         try:

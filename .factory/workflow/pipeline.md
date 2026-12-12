@@ -86,6 +86,8 @@ Three layers hold a session, outermost first (ADR 0042):
 
 The cost each session reports (`total_cost_usd` in its JSON output) goes to the runner's ledger with `run.py usage`.
 
+A runner job holds a whole slice, and E16's time cap counts from the job's start. So when the driver sends the first session of a new stage on a runner job that has already run another stage, it restarts the job's time-cap clock with `run.py clock <job>`: each stage gets the whole `runner.job_timeout_minutes`. If the runner refuses, the job record gets a warning and the session is still sent (#107).
+
 ## The records
 
 - **The job** is E18's record, `work/<id>.toml`, under `<git-common-dir>/factory/`. Its lease says who may write.
