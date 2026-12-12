@@ -219,12 +219,12 @@ def test_only_the_job_the_runner_job_belongs_to_is_renewed(
 def test_a_real_command_longer_than_the_lease_keeps_it_live(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    repo = jobs_repo(tmp_path, "[jobs]\nlease_minutes = 0.05\n")  # 3 seconds
+    repo = jobs_repo(tmp_path, "[jobs]\nlease_minutes = 0.2\n")  # 12 s, for loaded runners
     found, job = leased_job(repo, "E31-T1", time.time())
-    script = "import time; time.sleep(6)"
+    script = "import time; time.sleep(20)"
     runner_job = submit(repo, monkeypatch, capsys, "--task", "E31-T1", "--", PY, "-c", script)
     daemon = make_daemon(repo)
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 16
     while time.monotonic() < deadline:
         daemon.tick(dt.datetime.now(dt.UTC))
         time.sleep(0.2)

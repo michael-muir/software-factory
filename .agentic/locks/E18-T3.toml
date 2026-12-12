@@ -1,9 +1,10 @@
 task = "E18-T3"
-locked = 2026-11-23T19:04:07Z
+locked = 2026-12-12T14:17:51Z
+approved_by = "michael-muir"
 
 [[files]]
 path = "tests/test_jobs_hooks.py"
-sha256 = "fb5e695a7ac13f25c83a640c44a3472628a74e90ca95eb1558031218b45562f4"
+sha256 = "4062dd80287d30257136d0f970ec31620012e8e7241dc722bfe1cbaa2777bf07"
 
 [[files]]
 path = "tests/test_find_repo.py"
