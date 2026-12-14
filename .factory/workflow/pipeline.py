@@ -927,7 +927,8 @@ def pipeline_config(config: Mapping[str, Any]) -> dict[str, Any]:
 
 SCALARS = ("version", "id", "epic", "issue", "status", "reason", "stage", "task", "base")
 OPTIONAL = {"request": "", "warnings": []}
-TABLES = ("tasks", "runs", "sessions", "gates", "decisions")
+TABLES = ("tasks", "runs", "sessions", "gates", "decisions", "stops")
+NEW_TABLES = ("stops",)  # E28: absent from records written before it, and read as empty
 
 
 def _toml(value: object) -> str:
@@ -950,6 +951,8 @@ def dump_record(data: Mapping[str, Any]) -> str:
         *(k for k in data if k not in SCALARS + TABLES and k not in OPTIONAL),
     ]
     lines = [f"{key} = {_toml(data[key])}" for key in keys if key in data]
+    # A new job's empty E28 table is kept, before any [[table]], so it reads back as [].
+    lines += [f"{t} = []" for t in NEW_TABLES if data.get(t) == []]
     for table in TABLES:
         for entry in data.get(table, []):
             lines += ["", f"[[{table}]]"]
@@ -992,7 +995,8 @@ def load_record(text: str) -> dict[str, Any]:
     for key, default in OPTIONAL.items():
         data.setdefault(key, type(default)())
     for table in TABLES:
-        data.setdefault(table, [])
+        if table not in NEW_TABLES:
+            data.setdefault(table, [])
     return data
 
 
@@ -1769,6 +1773,9 @@ class Driver:
             self._close(run)
         self.rec["status"] = "needs-human"
         self.rec["reason"] = reason
+        self.rec.setdefault("stops", []).append(
+            {"stage": self.rec["stage"], "task": self._task(), "reason": reason, "at": _now()}
+        )
         self.job.save()
         self._sync_e18()
         print(f"{self.job.id}: needs a human: {reason}", file=sys.stderr)
@@ -2268,8 +2275,18 @@ class Driver:
                 "task": str(g.get("task")),
                 "commit": str(g.get("commit")),
                 "verdict": str(g.get("verdict")),
+                "failed": _failed_checks(str(g.get("report", ""))),
             }
             for g in rec["gates"]
+        ]
+        stops = [
+            {
+                "stage": str(s.get("stage")),
+                "task": str(s.get("task")),
+                "reason": str(s.get("reason")),
+                "at": s.get("at"),
+            }
+            for s in rec.get("stops", [])
         ]
         title = str(self.job.jobs.read_job(self.job.repo, self.job.id).get("title", ""))
         usd = str(total.normalize()) if total else "0"
@@ -2287,6 +2304,7 @@ class Driver:
             "gates": gates,
             "findings": findings,
             "prs": prs,
+            "stops": stops,
         }
 
 
@@ -2296,7 +2314,21 @@ SLICE_PLANS: dict[str, Callable[..., int]] = {
     "docs": Driver._docs,
     "ship": Driver._ship,
 }
-SUMMARY_TABLES = ("stages", "gates", "findings", "prs")
+SUMMARY_TABLES = ("stages", "gates", "findings", "prs", "stops")
+
+
+def _failed_checks(report: str) -> list[str]:
+    """A gate report's failed checks, as `<profile>/<check>` (E28 AC-01); none if unreadable."""
+    try:
+        data = json.loads(report)
+    except json.JSONDecodeError:
+        return []
+    checks = data.get("checks") if isinstance(data, dict) else None
+    return [
+        f"{c.get('profile')}/{c.get('check')}"
+        for c in (checks if isinstance(checks, list) else [])
+        if isinstance(c, dict) and c.get("status") == "fail"
+    ]
 
 
 def _open_blockers(text: str) -> list[dict[str, Any]]:
@@ -2776,6 +2808,7 @@ def _new(args: argparse.Namespace) -> int:
         "sessions": [],
         "gates": [],
         "decisions": [],
+        "stops": [],
     }
     session = _session_id(getattr(args, "session", None))
     jobs.claim(repo, jobs.load_config(repo), args.job, session)
