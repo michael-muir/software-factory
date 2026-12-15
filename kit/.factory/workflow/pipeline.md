@@ -92,7 +92,7 @@ A runner job holds a whole slice, and E16's time cap counts from the job's start
 
 - **The job** is E18's record, `work/<id>.toml`, under `<git-common-dir>/factory/`. Its lease says who may write.
 - **The pipeline record** is E18's sidecar `work/<id>.pipeline.toml`. It holds the status, the stage, the tasks and their PRs, the runner jobs, every session sent with its exit code and cost, each gate report, each PR body, and every decision.
-- **The summary,** written at the learn stage, is the sidecar `work/<id>.summary.toml`. It holds the job, each stage's times and cost, each gate run's verdict, each finding, each PR, the total cost, and the closing handoff's text (`## Done`, `## Next`, `## Open questions`). E28's retro reads it.
+- **The summary,** written at the learn stage, is the sidecar `work/<id>.summary.toml`. It holds the job, each stage's times and cost, each gate run's verdict and failed checks (`<profile>/<check>`), each stop for a human, each finding, each PR, the total cost, and the closing handoff's text (`## Done`, `## Next`, `## Open questions`). E28's retro reads it.
 
 Git never tracks any of these.
 
