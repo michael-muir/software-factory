@@ -14,11 +14,11 @@ Used by: `retro`.
 
 ## Steps
 
-1. Collect the findings, failed gate runs and escalations from the finished jobs' task files and handoffs in `.agentic/`.
-2. Group them by kind. A pattern is the same kind of finding in two or more jobs, not a one-off.
-3. For each pattern, choose the cheapest check that would have caught it: a gate check, a standards rule, a template field or a skill step.
-4. Write each proposal as a **Draft** spec from `.factory/workflow/templates/spec.md`, citing the findings it comes from, and run `python .factory/workflow/docs.py check`.
-5. Hand the drafts to a human for approval (skill: handoff). Don't change gates, standards or templates yourself.
+1. Run `python .factory/workflow/retro.py scan`. It reads the finished jobs' summaries and lists each kind of failure seen in two or more jobs: `rule:<id>`, `check:<profile>/<check>` or `stop:<stage>`. Use `scan --json` to see each occurrence, and the findings that cite no rule.
+2. For each new pattern, pick an unused epic id and run `python .factory/workflow/retro.py draft <kind> --epic <E##>`. It writes a **Draft** spec citing every occurrence.
+3. Fill in each draft: the goal, the cheapest check that would have caught the failure (a gate check, a standards rule, a template field or a skill step), and acceptance criteria a test can check.
+4. Run `python .factory/workflow/docs.py check`, and fix every problem it reports.
+5. Commit the drafts on a `retro/<date>` branch and open a PR for the product owner to approve or close. Never change gates, standards or templates yourself.
 
 ## Done when
 

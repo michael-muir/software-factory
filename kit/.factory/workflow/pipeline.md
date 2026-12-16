@@ -38,7 +38,7 @@ Some steps are commands the driver sends on the runner job, not role sessions:
 - **The docs commit:** the `docs-writer` has no shell, so the driver commits what it changed (`docs(<task>): changelog entry from the docs-writer`), then runs the full gate again on the new head. The ship stage uses that report.
 - **Ship:** the `integrator` writes the filled-in PR body to `$FACTORY_PR_BODY`. The driver checks it with `check-pr --strict` for the branch's commits, and a body that fails stops the job before anything is pushed. Then the driver pushes the branch to `factory/<job>-t<n>` and opens the PR through the forge: GitHub's REST API (`gh api repos/<owner>/<repo>/pulls`, never GraphQL), or, for `forge = "git"`, the pushed branch is the PR.
 - **Merge:** `run` on a job awaiting a merge asks the forge. GitHub's `merged: true`, or for plain git the pushed head being an ancestor of `origin/<base_ref>`, counts as merged. Until then nothing changes. A PR closed without merging stops the job for a human. Once it has merged, the driver fetches `origin`, and the next task starts from `origin/<base_ref>`.
-- **Learn:** after the last merge, the driver writes the summary and marks the job done.
+- **Learn:** after the last merge, the driver writes the summary and marks the job done. It then runs `retro.py scan`; if a failure kind has newly recurred across jobs, it prints `retro: <n> new pattern(s): <kinds>; run retro.py scan` and adds the line to the handoff's `## Next`. A failing scan only adds a warning (E28).
 
 The scratch files (`gate-<n>.json`, `gate-report.json`, `pr-body.md`) live in the runner worktree's own git dir, under `factory-pipeline`, so git never tracks them and the tree stays clean.
 

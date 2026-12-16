@@ -47,6 +47,7 @@ HERE = Path(__file__).resolve().parent
 FACTORY = HERE.parent
 DOCS_PATH = HERE / "docs.py"
 EVIDENCE_PATH = HERE / "evidence.py"
+RETRO_PATH = HERE / "retro.py"
 AGENTS_PATH = FACTORY / "agents" / "agents.py"
 STATE_PATH = FACTORY / "state" / "state.py"
 
@@ -105,6 +106,11 @@ def _load(path: Path, name: str) -> ModuleType:
     spec.loader.exec_module(module)
     _LOADED[name] = module
     return module
+
+
+def _retro() -> Any:
+    """E28's `retro.py`, beside this file."""
+    return _load(RETRO_PATH, "factory_retro")
 
 
 def _docs() -> Any:
@@ -2236,9 +2242,26 @@ class Driver:
 
     # -- learn (spec AC-17)
 
+    def _retro_nudge(self) -> str:
+        """E28 AC-07: a line naming the new retro patterns, or ''. A failing scan only warns."""
+        try:
+            new = [p.kind for p in _retro().scan(self.job.root).patterns if not p.proposed]
+        except Exception as exc:  # the nudge must never fail a finished job
+            self.rec["warnings"].append(f"retro scan failed: {exc}")
+            return ""
+        if not new:
+            return ""
+        return f"retro: {len(new)} new pattern(s): {', '.join(new)}; run retro.py scan"
+
     def _learn(self) -> int:
         summary = self._summary()
         self.job.write_summary(dump_tables(summary, SUMMARY_TABLES))
+        nudge = self._retro_nudge()
+        if nudge:
+            print(nudge)
+            next_head = "## Next\n\n"
+            summary["handoff"] = summary["handoff"].replace(next_head, f"{next_head}- {nudge}\n", 1)
+            self.job.write_summary(dump_tables(summary, SUMMARY_TABLES))
         tasks = tuple((str(t.get("id")), bool(t.get("merged"))) for t in self.rec["tasks"])
         checkout = Checkout(root=self.job.root, epic=self.rec["epic"], tasks=tasks, summary=summary)
         problems = check("learn", checkout)
