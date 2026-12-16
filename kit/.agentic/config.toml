@@ -50,5 +50,8 @@ ignore = []  # rule ids switched off here, e.g. ["PY-007"]
 lease_minutes = 10  # a session's lease on a job; > 0
 daemon_timeout_seconds = 60  # a daemon is dead after this long silent; >= 5
 
+[retro]
+min_jobs = 2  # a failure kind is a pattern in this many jobs; >= 2
+
 [telemetry]
 enabled = false

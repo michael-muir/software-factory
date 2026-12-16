@@ -90,6 +90,7 @@ KIT_FILES = frozenset(
         ".factory/workflow/evidence.py",
         ".factory/workflow/pipeline.md",
         ".factory/workflow/pipeline.py",
+        ".factory/workflow/retro.py",
         ".factory/workflow/templates/adr.md",
         ".factory/workflow/templates/design.md",
         ".factory/workflow/templates/pr-evidence.md",

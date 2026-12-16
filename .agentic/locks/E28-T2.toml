@@ -1,0 +1,6 @@
+task = "E28-T2"
+locked = 2026-12-15T23:54:00Z
+
+[[files]]
+path = "tests/test_retro_scan.py"
+sha256 = "a4d34ce4bb50c9ba705c17c6e7311e1d09c5e12ee8490a74776116d049bf5a4e"
