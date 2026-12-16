@@ -37,6 +37,7 @@ DRIVEN_RUN_MODULES = frozenset(
         "test_pipeline_run.py",
         "test_pipeline_ship.py",
         "test_retro_summary.py",
+        "test_retro_nudge.py",
     }
 )
 
