@@ -45,7 +45,7 @@ TOOLS_BY_ROLE: dict[str, tuple[str, ...]] = {
     "adversary": (R, S, W, X),
     "integrator": (R, S, X),
     "release-manager": (R, S, E, W, X),
-    "retro": (R, S, E, W),
+    "retro": (R, S, E, W, X),  # E28 AC-09 (relock of E09-T2 approved by the product owner)
 }
 ALL_ROLES = frozenset(TOOLS_BY_ROLE)
 

@@ -109,7 +109,7 @@ ROWS = (
     Row(
         "retro",
         "Retro",
-        WRITERS,
+        (*WRITERS, "run"),  # E28 AC-09: retro runs retro.py and opens a PR (relock approved)
         "any",
         "Turns recurring failures into new checks and standards.",
     ),

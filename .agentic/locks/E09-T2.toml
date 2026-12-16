@@ -1,6 +1,7 @@
 task = "E09-T2"
-locked = 2026-11-23T20:12:25Z
+locked = 2026-12-16T03:15:45Z
+approved_by = "michael-muir"
 
 [[files]]
 path = "tests/test_core_roles_prove.py"
-sha256 = "043feaf4abca3af2fc5ab60c737b34271c3e50b5ef01727b1e12f5c2390eeceb"
+sha256 = "dbd202454eb60c1655a08eb06f29f3e2d41b189a9032fe9518fccfd10242b58d"
