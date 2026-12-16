@@ -61,6 +61,7 @@ SPEC_DEFAULTS = {
     },
     "standards": {"packs": {}, "ignore": []},
     "jobs": {"lease_minutes": 10, "daemon_timeout_seconds": 60},
+    "retro": {"min_jobs": 2},
     "telemetry": {"enabled": False},
 }
 

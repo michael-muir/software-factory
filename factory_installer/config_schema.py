@@ -247,6 +247,11 @@ SECTIONS: dict[str, dict[str, Field]] = {
             "number", 60, _at_least(5), "a daemon is dead after this long silent; >= 5"
         ),
     },
+    "retro": {
+        "min_jobs": Field(
+            "int", 2, _at_least(2), "a failure kind is a pattern in this many jobs; >= 2"
+        ),
+    },
     "telemetry": {
         "enabled": Field("bool", False),
     },
