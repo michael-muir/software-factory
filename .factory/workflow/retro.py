@@ -21,11 +21,16 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_MIN_JOBS = 2
+EPIC_ID = re.compile(r"E\d{2,}")
 PROPOSED = re.compile(r"Retro pattern:\s*`([^`]+)`")
 
 
 class BadConfig(Exception):
     """`.agentic/config.toml` has a `[retro]` value the scan can't use."""
+
+
+class Refused(Exception):
+    """`draft` won't write: the kind isn't a pattern, or the epic or file already exists."""
 
 
 @dataclass(frozen=True)
@@ -142,6 +147,81 @@ def scan(root: Path, settings: Settings | None = None) -> Report:
     return report
 
 
+def _slug(kind: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", kind.lower()).strip("-")
+
+
+def _cell(value: str) -> str:
+    return value.replace("|", "\\|").replace("\n", " ")
+
+
+def _draft_text(kind: str, epic: str, pattern: Pattern) -> str:
+    rows = "\n".join(
+        f"| {_cell(e['job'])} | {_cell(e['task'])} | {_cell(e['detail'])} |"
+        for e in pattern.evidence
+    )
+    jobs = len(pattern.jobs)
+    return f"""# {epic} · Retro: `{kind}` — Spec
+
+Issue: none yet · Milestone: none · Depends on: none
+Status: **Draft, awaiting product owner approval** · Next: the retro agent fills in the proposal
+
+Retro pattern: `{kind}`
+
+## Goal
+
+The failure `{kind}` recurred in {jobs} jobs. Propose the cheapest check, standards rule, template
+field or skill step that would have caught it. Done when the proposal is approved or closed.
+
+## Evidence
+
+| Job | Task | Detail |
+| --- | ---- | ------ |
+{rows}
+
+## Decisions in force
+
+| Topic    | Decision                                           |
+| -------- | -------------------------------------------------- |
+| Proposal | None yet: a retro proposal awaiting the product owner |
+
+## In scope
+
+- The cheapest change that would have caught `{kind}`.
+
+## Out of scope
+
+- Changing gates, standards or templates before this spec is approved.
+
+## Acceptance criteria
+
+- **AC-01** To fill in: a statement a test can check, which fails on the evidence above.
+
+## Assumptions (to confirm with approval)
+
+1. The evidence above is the same failure each time.
+"""
+
+
+def draft(root: Path, kind: str, epic: str) -> Path:
+    """Write `docs/specs/<epic>-retro-<slug>.md`, a Draft spec citing every occurrence."""
+    if not EPIC_ID.fullmatch(epic):
+        raise Refused(f"{epic!r} is not an epic id (E##)")
+    pattern = next((p for p in scan(root).patterns if p.kind == kind), None)
+    if pattern is None:
+        raise Refused(f"{kind} is not a current pattern; run retro.py scan --all")
+    specs = root / "docs" / "specs"
+    taken = sorted(specs.glob(f"{epic}-*.md")) if specs.is_dir() else []
+    if taken:
+        raise Refused(f"{epic} already has a spec: {taken[0].name}")
+    path = specs / f"{epic}-retro-{_slug(kind)}.md"
+    if path.exists():
+        raise Refused(f"{path} already exists")
+    specs.mkdir(parents=True, exist_ok=True)
+    path.write_text(_draft_text(kind, epic, pattern), encoding="utf-8")
+    return path
+
+
 def _cmd_scan(args: argparse.Namespace) -> int:
     root = Path(args.root)
     try:
@@ -160,6 +240,16 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_draft(args: argparse.Namespace) -> int:
+    try:
+        path = draft(Path(args.root), args.kind, args.epic)
+    except (BadConfig, Refused) as exc:
+        print(f"retro: {exc}", file=sys.stderr)
+        return 2
+    print(path)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="retro.py", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -168,6 +258,11 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("--all", action="store_true", help="include proposed patterns")
     p_scan.add_argument("--root", default=".", help="the repo (default: the current folder)")
     p_scan.set_defaults(func=_cmd_scan)
+    p_draft = sub.add_parser("draft", help="write a Draft spec for one pattern")
+    p_draft.add_argument("kind", help="the pattern's kind, as scan prints it")
+    p_draft.add_argument("--epic", required=True, help="the new epic id, e.g. E40")
+    p_draft.add_argument("--root", default=".", help="the repo (default: the current folder)")
+    p_draft.set_defaults(func=_cmd_draft)
     args = parser.parse_args(argv)
     result: int = args.func(args)
     return result

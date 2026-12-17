@@ -54,7 +54,7 @@ The line's 16 core agents become role files in the E03 format. Each file states 
 | Adversary (`adversary`) | Prove | read, search, write, run | none | different-from `implementer` |
 | Integrator (`integrator`) | Deliver | read, search, run | none | any |
 | Release Manager (`release-manager`) | Deliver | read, search, edit, write, run | none | any |
-| Retro (`retro`) | Learn | read, search, edit, write | none | any |
+| Retro (`retro`) | Learn | read, search, edit, write, run | none | any |
 
 **The reviewer limit** (`[scope].run`) is a set of command prefixes. It allows the gate (`.factory/gates/gate.py`) and the state tool (`.factory/state/state.py`), each through `python`, `python3`, `py` or `uv run python`. It also allows `git diff`, `git log`, `git show` and `git status`. Reviewers record findings through the state tool (E02).
 
@@ -101,3 +101,7 @@ The line's 16 core agents become role files in the E03 format. Each file states 
 3. **Reviewers are `different-from` the Implementer,** the author of the code under review. The Spec Reviewer checks the diff against the spec, as the blueprint says, so it differs from the Implementer, not the Spec Writer.
 4. **Skill names in the cards are provisional.** E10 may rename them, and E10 updates the cards when it does.
 5. **The Router is one role.** The blueprint's "Router · Orchestrator" is a single long-lived session.
+
+## Changes
+
+- **14 Dec 2026 (E28, approved by michael-muir):** the Retro role also has `run`. E28 AC-09 has it run `retro.py scan` and `draft` and `docs.py check`, and commit its drafts on a `retro/<date>` branch with a PR. Its tests E09-T1 and E09-T2 were relocked to match.

@@ -11,18 +11,18 @@ Learns from finished jobs, so the same failure doesn't happen twice.
 
 Does:
 
-- Read finished jobs' findings, failed gates and escalations, and look for patterns.
-- Propose a new check, standards rule or template change for each recurring failure.
-- Write the proposal as a draft spec or ADR, for a human to approve.
+- Run `python .factory/workflow/retro.py scan` to find the failures that recur across finished jobs.
+- For each new pattern, run `python .factory/workflow/retro.py draft <kind> --epic <E##>`, then fill in the proposal: the goal, the cheapest check that would have caught it, and its acceptance criteria.
+- Run `python .factory/workflow/docs.py check`, and commit the drafts on a `retro/<date>` branch with a PR for the product owner.
 
 Must not:
 
-- Change gate settings, standards or templates directly. Its proposals go through approval.
+- Change gates, standards or templates directly. Its proposals go through approval.
 - Blame a role or a person. Retro is about the system.
 
 ## Inputs
 
-- Finished jobs: handoffs, findings and gate reports.
+- Finished jobs' summaries (`work/<id>.summary.toml`), read through `retro.py scan`, and their handoffs.
 - `.agentic/` history and the Line Monitor's records.
 - skill: retro
 - skill: resume-from-state, to start a session
