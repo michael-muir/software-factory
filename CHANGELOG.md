@@ -4,6 +4,7 @@ All notable changes to Software Factory are recorded here, in the form of [Keep 
 
 ## [Unreleased]
 
+- Fixed: the Python profile's tests time cap is now 3600 s instead of 2400 s. The suite with its end-to-end pipeline tests had grown past 40 minutes on Windows CI runners and on loaded machines (E06).
 - `retro.py scan` reads the job summaries and lists each failure kind seen in at least `retro.min_jobs` different jobs (default 2): `rule:<id>` for a finding citing a standards rule, `check:<profile>/<check>` for a failed gate check, `stop:<stage>` for a stop. `--json` adds each occurrence's evidence and the findings that cite no rule. A kind named in a spec's `Retro pattern:` line is proposed and left out unless `--all` is given. New `[retro]` config section (E28).
 - The job summary written at the learn stage records more: each `gates` entry now has `failed`, the run's failed checks as `<profile>/<check>`, and a new `stops` table lists each time the job stopped for a human, with the stage, task, reason and time. The job record keeps the same `stops` table, and records written before this load with it empty. E28's retro reads both (E28, E13).
 - `run.py clock <job>` restarts an open runner job's time-cap clock. `pipeline.py` uses it at each new stage of a slice's runner job, so the reviews, docs and ship stages no longer run out of the time a slice's gates and first reviews used. A job that is never restarted is capped from its start, as before (E16, E13, #107).

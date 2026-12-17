@@ -30,7 +30,7 @@ command = ["mypy"]
 
 [checks.tests]
 command = ["coverage", "run", ".factory/gates/tools/pytest_ac.py"]
-timeout_s = 2400  # slow CI runners (Windows needed more than 600 s, then 1200 s)
+timeout_s = 3600  # slow CI runners (Windows needed more than 600 s, then 1200 s, then 2400 s)
 
 [checks.coverage]
 command = ["coverage", "report", "--fail-under={coverage_percent}"]
